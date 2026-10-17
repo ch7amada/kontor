@@ -63,18 +63,17 @@ import kontor.shared.Direction
 import kontor.shared.Origin
 import kontor.shared.TransactionDto
 import kontor.shared.UpdateTransactionRequest
+import kontor.shared.DATE_HINT
+import kontor.shared.UmsatzFormCheck
+import kontor.shared.checkUmsatzForm
 import kontor.shared.formatDayLabel
 import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
 import kontor.shared.formatMonthLabel
 import kontor.shared.monthKey
-import kontor.shared.parseGermanOrIsoDate
 import kontor.shared.groupByDay
-import kontor.shared.parseEuroCents
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import kotlinx.serialization.builtins.ListSerializer
@@ -343,42 +342,19 @@ private fun UmsatzDialog(
     val editsEnabled = LocalEditsEnabled.current
     var confirmDelete by remember { mutableStateOf(false) }
 
-    fun fail(e: Throwable, fallback: String) {
-        scope.launch { error = serverMessage(e) ?: fallback }
-    }
-
     fun submit() {
         val categoryPart = UpdateTransactionRequest(categoryId = categoryId, clearCategory = categoryId == null, note = note.trim())
         if (imported) {
-            scope.launch {
-                try {
-                    onSave(categoryPart)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    fail(e, "Speichern fehlgeschlagen. Server erreichbar?")
-                }
-            }
+            scope.launch { error = writeError(SAVE_FAILED) { onSave(categoryPart) } }
             return
         }
-        val parsedDate = parseGermanOrIsoDate(date)
-        val cents = parseEuroCents(amount)
-        error = when {
-            parsedDate == null -> "Datum bitte als TT.MM.JJJJ eingeben."
-            cents == null || cents == 0L -> "Betrag bitte als Zahl eingeben, z. B. 12,50."
-            merchant.isBlank() -> "Händler fehlt."
-            else -> null
+        val fields = when (val check = checkUmsatzForm(date, merchant, amount)) {
+            is UmsatzFormCheck.Invalid -> { error = check.message; return }
+            is UmsatzFormCheck.Valid -> check.fields
         }
-        if (error != null) return
-        scope.launch {
-            try {
-                onSave(categoryPart.copy(accountId = accountId, date = parsedDate, amountCents = cents, direction = direction, merchant = merchant.trim()))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                fail(e, "Speichern fehlgeschlagen. Server erreichbar?")
-            }
-        }
+        error = null
+        val request = categoryPart.copy(accountId = accountId, date = fields.date, amountCents = fields.amountCents, direction = direction, merchant = fields.merchant)
+        scope.launch { error = writeError(SAVE_FAILED) { onSave(request) } }
     }
 
     AlertDialog(
@@ -399,7 +375,7 @@ private fun UmsatzDialog(
                 }
                 OutlinedTextField(amount, { amount = it }, enabled = !imported && editsEnabled, label = { Text("Betrag (EUR)") }, singleLine = true)
                 OutlinedTextField(merchant, { merchant = it }, enabled = !imported && editsEnabled, label = { Text("Händler") }, singleLine = true)
-                OutlinedTextField(date, { date = it }, enabled = !imported && editsEnabled, label = { Text("Datum") }, singleLine = true)
+                OutlinedTextField(date, { date = it }, enabled = !imported && editsEnabled, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
                 Text("Konto", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     accounts.forEach { account ->
@@ -438,13 +414,9 @@ private fun UmsatzDialog(
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        try {
-                            onDelete()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
+                        writeError("Löschen fehlgeschlagen. Server erreichbar?") { onDelete() }?.let { message ->
                             confirmDelete = false
-                            fail(e, "Löschen fehlgeschlagen. Server erreichbar?")
+                            error = message
                         }
                     }
                 }, enabled = editsEnabled) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
@@ -462,7 +434,7 @@ private fun NewUmsatzDialog(
     onSave: suspend (CreateTransactionRequest) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var date by remember { mutableStateOf(Clock.System.todayIn(TimeZone.currentSystemDefault()).toString()) }
+    var date by remember { mutableStateOf(formatGermanDate(Clock.System.todayIn(TimeZone.currentSystemDefault()))) }
     var amount by remember { mutableStateOf("") }
     var direction by remember { mutableStateOf(initialDirection) }
     var merchant by remember { mutableStateOf("") }
@@ -470,24 +442,13 @@ private fun NewUmsatzDialog(
     var error by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
-        val parsedDate = runCatching { LocalDate.parse(date.trim()) }.getOrNull()
-        val cents = parseEuroCents(amount)
-        error = when {
-            parsedDate == null -> "Datum bitte als JJJJ-MM-TT eingeben."
-            cents == null || cents == 0L -> "Betrag bitte als Zahl eingeben, z. B. 12,50."
-            merchant.isBlank() -> "Händler fehlt."
-            else -> null
+        val fields = when (val check = checkUmsatzForm(date, merchant, amount)) {
+            is UmsatzFormCheck.Invalid -> { error = check.message; return }
+            is UmsatzFormCheck.Valid -> check.fields
         }
-        if (error != null) return
-        scope.launch {
-            try {
-                onSave(CreateTransactionRequest(account.id, parsedDate!!, cents!!, direction, merchant.trim(), note.trim().ifEmpty { null }))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                error = "Speichern fehlgeschlagen. Server erreichbar?"
-            }
-        }
+        error = null
+        val request = CreateTransactionRequest(account.id, fields.date, fields.amountCents!!, direction, fields.merchant, note.trim().ifEmpty { null })
+        scope.launch { error = writeError(SAVE_FAILED) { onSave(request) } }
     }
 
     AlertDialog(
@@ -502,7 +463,7 @@ private fun NewUmsatzDialog(
                 }
                 OutlinedTextField(amount, { amount = it }, label = { Text("Betrag (EUR)") }, singleLine = true)
                 OutlinedTextField(merchant, { merchant = it }, label = { Text("Händler") }, singleLine = true)
-                OutlinedTextField(date, { date = it }, label = { Text("Datum") }, singleLine = true)
+                OutlinedTextField(date, { date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
                 OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }

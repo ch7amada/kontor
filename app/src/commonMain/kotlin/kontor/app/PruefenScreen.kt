@@ -52,9 +52,9 @@ import kontor.shared.StatusDto
 import kontor.shared.TransactionDto
 import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
-import kontor.shared.parseEuroCents
-import kontor.shared.parseGermanOrIsoDate
-import kotlinx.coroutines.CancellationException
+import kontor.shared.DATE_HINT
+import kontor.shared.UmsatzFormCheck
+import kontor.shared.checkUmsatzForm
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -68,6 +68,8 @@ import kotlinx.serialization.builtins.ListSerializer
  * Everything is read through the offline read cache (see [DataLayer]); handling an email or confirming a Vorschlag is
  * disabled while the server is unreachable. [DataLayer.refreshAll] after a write also refreshes the badge in the shell.
  */
+private const val ACTION_FAILED = "Das hat nicht geklappt. Server erreichbar?"
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun PruefenScreen(api: KontorApi) {
@@ -101,14 +103,7 @@ fun PruefenScreen(api: KontorApi) {
 
     fun confirm(tx: TransactionDto, categoryId: Long) {
         scope.launch {
-            actionError = try {
-                layer.call { api.confirmSuggestion(tx.id, categoryId) }
-                null
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                "Das hat nicht geklappt. Server erreichbar?"
-            }
+            actionError = writeError(ACTION_FAILED) { layer.call { api.confirmSuggestion(tx.id, categoryId) } }
             layer.refreshAll()
         }
     }
@@ -226,14 +221,7 @@ fun PruefenScreen(api: KontorApi) {
                 TextButton(onClick = {
                     dismissing = null
                     scope.launch {
-                        actionError = try {
-                            layer.call { api.dismissEmail(email.id) }
-                            null
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Throwable) {
-                            "Das hat nicht geklappt. Server erreichbar?"
-                        }
+                        actionError = writeError(ACTION_FAILED) { layer.call { api.dismissEmail(email.id) } }
                         layer.refreshAll()
                     }
                 }, enabled = editsEnabled) { Text("Kein Umsatz") }
@@ -308,25 +296,21 @@ private fun ResolveDialog(
     var saving by remember { mutableStateOf(false) }
 
     fun submit() {
-        val lines = drafts.map { draft ->
-            val date = parseGermanOrIsoDate(draft.date)
-            val cents = parseEuroCents(draft.amount)
-            when {
-                draft.merchant.isBlank() -> { error = "Händler fehlt."; return }
-                cents == null || cents == 0L -> { error = "Betrag bitte als Zahl eingeben, z. B. 12,50."; return }
-                date == null -> { error = "Datum bitte als TT.MM.JJJJ eingeben."; return }
+        val lines = drafts.mapIndexed { index, draft ->
+            val fields = when (val check = checkUmsatzForm(draft.date, draft.merchant, draft.amount)) {
+                is UmsatzFormCheck.Invalid -> {
+                    error = if (drafts.size > 1) "Umsatz ${index + 1}: ${check.message}" else check.message
+                    return
+                }
+                is UmsatzFormCheck.Valid -> check.fields
             }
-            ResolveTransactionRequest(date!!, cents!!, draft.direction, draft.merchant.trim())
+            ResolveTransactionRequest(fields.date, fields.amountCents!!, draft.direction, fields.merchant)
         }
         error = null
         saving = true
         scope.launch {
-            try {
-                onSave(ResolveEmailRequest(accountId, lines))
-            } catch (e: Exception) {
-                error = "Speichern fehlgeschlagen. Server erreichbar?"
-                saving = false
-            }
+            error = writeError(SAVE_FAILED) { onSave(ResolveEmailRequest(accountId, lines)) }
+            if (error != null) saving = false
         }
     }
 
@@ -349,7 +333,7 @@ private fun ResolveDialog(
                     }
                     OutlinedTextField(draft.merchant, { draft.merchant = it }, label = { Text("Händler") }, singleLine = true)
                     OutlinedTextField(draft.amount, { draft.amount = it }, label = { Text("Betrag (EUR)") }, singleLine = true)
-                    OutlinedTextField(draft.date, { draft.date = it }, label = { Text("Datum") }, supportingText = { Text("TT.MM.JJJJ") }, singleLine = true)
+                    OutlinedTextField(draft.date, { draft.date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
                     if (drafts.size > 1) TextButton(onClick = { drafts.removeAt(index) }) { Text("Entfernen") }
                 }
                 TextButton(onClick = { drafts += UmsatzDraft(receivedOn) }) { Text("Weiteren Umsatz hinzufügen") }

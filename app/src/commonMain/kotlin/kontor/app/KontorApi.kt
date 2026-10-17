@@ -33,6 +33,7 @@ import kontor.shared.ReviewEmailDto
 import kontor.shared.StatusDto
 import kontor.shared.TransactionDto
 import kontor.shared.UpdateTransactionRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.YearMonth
 
 /** Thin client of the Kontor server API. */
@@ -170,6 +171,25 @@ class KontorApi(baseUrl: String) {
 /** The server's own (German) message of a failed request, or null when there is none (e.g. it was not reachable). */
 suspend fun serverMessage(e: Throwable): String? =
     (e as? ResponseException)?.let { runCatching { it.response.body<ApiError>().message }.getOrNull() }
+
+/**
+ * Runs a write the owner started (save, delete, confirm, ...) and returns null on success, else the message to show:
+ * the server's own message, or [fallback] when there is none. Every write path catches through here. It catches
+ * Throwable, not Exception: Ktor on wasm reports a failed fetch as a plain kotlin.Error (the [KontorApi] interceptor
+ * converts the ones it sees; this is the backstop), and an Error escaping into a composition kills the whole UI.
+ * Cancellation is rethrown.
+ */
+suspend fun writeError(fallback: String, block: suspend () -> Unit): String? = try {
+    block()
+    null
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    serverMessage(e) ?: fallback
+}
+
+/** The fallback of [writeError] for a failed save. */
+const val SAVE_FAILED = "Speichern fehlgeschlagen. Server erreichbar?"
 
 /** The request never got an answer from the server (offline, timeout, refused). */
 class ServerUnreachableException(cause: Throwable) : Exception(cause.message, cause)

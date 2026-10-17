@@ -50,7 +50,6 @@ import kontor.shared.SelectorType
 import kontor.shared.StatusDto
 import kontor.shared.formatGermanDate
 import kontor.shared.parseGermanOrIsoDate
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -105,13 +104,9 @@ fun EinstellungenScreen(api: KontorApi) {
         pulling = true
         pullMessage = null
         scope.launch {
-            pullMessage = try {
-                describe(layer.call { api.pull() })
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                "Abruf nicht möglich. Ist ein Postfach konfiguriert und der Server erreichbar?"
-            }
+            var result: PullResultDto? = null
+            val failed = writeError("Abruf nicht möglich. Ist ein Postfach konfiguriert und der Server erreichbar?") { result = layer.call { api.pull() } }
+            pullMessage = failed ?: result?.let(::describe)
             layer.refreshAll()
             pulling = false
         }
@@ -226,11 +221,8 @@ fun EinstellungenScreen(api: KontorApi) {
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        try {
-                            layer.call { api.deleteCategory(category.id) }
-                        } catch (e: Exception) {
-                            // The reload below shows whether it still exists.
-                        }
+                        // The reload below shows whether it still exists.
+                        writeError(SAVE_FAILED) { layer.call { api.deleteCategory(category.id) } }
                         layer.refreshAll()
                         deletingCategory = null
                     }
@@ -247,11 +239,8 @@ fun EinstellungenScreen(api: KontorApi) {
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        try {
-                            layer.call { api.deleteImportRule(rule.id) }
-                        } catch (e: Exception) {
-                            // The reload below shows whether it still exists.
-                        }
+                        // The reload below shows whether it still exists.
+                        writeError(SAVE_FAILED) { layer.call { api.deleteImportRule(rule.id) } }
                         layer.refreshAll()
                         deleting = null
                     }
@@ -288,11 +277,7 @@ private fun CategoryNameDialog(
         }
         if (error != null) return
         scope.launch {
-            try {
-                onSave(trimmed)
-            } catch (e: Exception) {
-                error = "Speichern fehlgeschlagen. Server erreichbar?"
-            }
+            error = writeError(SAVE_FAILED) { onSave(trimmed) }
         }
     }
 
@@ -374,11 +359,7 @@ private fun ImportRuleDialog(
         }
         if (error != null) return
         scope.launch {
-            try {
-                onSave(ImportRuleRequest(type, selector.trim(), accountId, date!!))
-            } catch (e: Exception) {
-                error = "Speichern fehlgeschlagen. Server erreichbar?"
-            }
+            error = writeError(SAVE_FAILED) { onSave(ImportRuleRequest(type, selector.trim(), accountId, date!!)) }
         }
     }
 

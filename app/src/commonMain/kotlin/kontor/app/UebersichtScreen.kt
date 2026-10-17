@@ -43,6 +43,9 @@ import kontor.shared.GapDto
 import kontor.shared.DataState
 import kontor.shared.OverviewDto
 import kontor.shared.StatusDto
+import kontor.shared.DATE_HINT
+import kontor.shared.UmsatzFormCheck
+import kontor.shared.checkUmsatzForm
 import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
 import kotlinx.coroutines.launch
@@ -112,7 +115,13 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
                         LueckeCard(
                             gap = gap,
                             enabled = editsEnabled,
-                            onAcknowledge = { scope.launch { runCatching { layer.call { api.acknowledgeGap(gap.id) } }; layer.refreshAll() } },
+                            onAcknowledge = {
+                                scope.launch {
+                                    // The reload below shows whether it worked.
+                                    writeError("Das hat nicht geklappt. Server erreichbar?") { layer.call { api.acknowledgeGap(gap.id) } }
+                                    layer.refreshAll()
+                                }
+                            },
                             onFill = { filling = gap },
                         )
                     }
@@ -182,26 +191,18 @@ private fun LueckeCard(gap: GapDto, enabled: Boolean, onAcknowledge: () -> Unit,
 @Composable
 private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (LocalDate, String, String?) -> Unit) {
     val scope = rememberCoroutineScope()
-    var date by remember { mutableStateOf(gap.toDate.toString()) }
+    var date by remember { mutableStateOf(formatGermanDate(gap.toDate)) }
     var merchant by remember { mutableStateOf("Fehlender Umsatz") }
     var note by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
-        val parsed = runCatching { LocalDate.parse(date.trim()) }.getOrNull()
-        error = when {
-            parsed == null -> "Datum bitte als JJJJ-MM-TT eingeben."
-            merchant.isBlank() -> "Händler fehlt."
-            else -> null
+        val fields = when (val check = checkUmsatzForm(date, merchant)) {
+            is UmsatzFormCheck.Invalid -> { error = check.message; return }
+            is UmsatzFormCheck.Valid -> check.fields
         }
-        if (error != null) return
-        scope.launch {
-            try {
-                onSave(parsed!!, merchant.trim(), note.trim().ifEmpty { null })
-            } catch (e: Exception) {
-                error = "Speichern fehlgeschlagen. Server erreichbar?"
-            }
-        }
+        error = null
+        scope.launch { error = writeError(SAVE_FAILED) { onSave(fields.date, fields.merchant, note.trim().ifEmpty { null }) } }
     }
 
     AlertDialog(
@@ -212,7 +213,7 @@ private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (L
                 Text("Konto: Giro")
                 Text("Betrag: ${formatEuro(gap.missingCents)}", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(merchant, { merchant = it }, label = { Text("Händler") }, singleLine = true)
-                OutlinedTextField(date, { date = it }, label = { Text("Datum") }, singleLine = true)
+                OutlinedTextField(date, { date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
                 OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
