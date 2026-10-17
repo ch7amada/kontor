@@ -11,7 +11,7 @@ import kotlin.time.Instant
 /**
  * Applies an extracted email: creates its Transactions, records its Balance and marks the email
  * [EmailState.EXTRACTED]. Runs inside the caller's database transaction so it is all-or-nothing.
- * Ticket #7 adds the Gap check here, between the lines and the Balance.
+ * After the Balance is recorded the Gap check runs (see [checkGaps]).
  */
 internal fun JdbcTransaction.applyExtraction(
     emailId: Long,
@@ -37,6 +37,7 @@ internal fun JdbcTransaction.applyExtraction(
         it[cents] = extraction.balanceCents
         it[BalanceSnapshots.emailId] = emailId
     }
+    checkGaps(accountId, emailId, now)
     setState(emailId, EmailState.EXTRACTED)
 }
 

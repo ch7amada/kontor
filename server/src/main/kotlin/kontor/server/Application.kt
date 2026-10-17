@@ -60,6 +60,7 @@ fun Application.kontorModule(
                 call.respond(StatusDto(backup = backupJob?.status ?: BackupStatusDto(), mailbox = pulls?.status() ?: MailboxStatusDto()))
             }
             importRuleRoutes(db)
+            gapRoutes(db, clock)
             post("/pull") {
                 if (pulls == null) return@post call.respondError(HttpStatusCode.ServiceUnavailable, "Kein Postfach konfiguriert")
                 call.respond(pulls.pull())
@@ -92,6 +93,7 @@ fun Application.kontorModule(
                         it[origin] = Origin.MANUAL.name
                         it[createdAt] = clock.now().toString()
                     }[Transactions.id]
+                    fillGapFor(request.accountId, signed, id, clock.now())
                     Transactions.selectAll().where { Transactions.id eq id }.single().toDto()
                 }
                 if (created == null) call.respondError(HttpStatusCode.NotFound, "Konto nicht gefunden")
