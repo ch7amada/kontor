@@ -61,3 +61,13 @@ Use the date of the backup you want. Without Docker: stop the server, delete `ko
 `kontor.db-shm` next to the database, copy the backup over `kontor.db`, start the server. These
 backups live in the same volume as the database, so they protect against a bad update or a corrupted
 database, not against losing the disk; copy them elsewhere for that.
+
+## Importing Kontowecker emails
+
+Import Rules (by Gmail label or sender address, each with an Account and a start date) are managed in
+Einstellungen or via `/api/import-rules`. A Pull runs at server start, then every 15 minutes, and on
+"Jetzt abrufen" (`POST /api/pull`). Each new email must carry a DKIM pass for the bank's domain
+(`BANK_DOMAIN` in `Mailbox.kt`), is recorded by Message-ID (never imported twice) and gets the
+`Kontor/Imported` label. Emails Kontor cannot read create no Transactions and are recorded for Review.
+`GET /api/status` shows the Mailbox section (`configured`, `lastPullAt`, `lastError`, `reviewCount`).
+Until the IMAP adapter exists (ticket #5), `Main.kt` has no Mailbox and Pulls answer 503.
