@@ -61,3 +61,27 @@ Use the date of the backup you want. Without Docker: stop the server, delete `ko
 `kontor.db-shm` next to the database, copy the backup over `kontor.db`, start the server. These
 backups live in the same volume as the database, so they protect against a bad update or a corrupted
 database, not against losing the disk; copy them elsewhere for that.
+
+## Importing Kontowecker emails
+
+Import Rules (by Gmail label or sender address, each with an Account and a start date) are managed in
+Einstellungen or via `/api/import-rules`. A Pull runs at server start, then every 15 minutes, and on
+"Jetzt abrufen" (`POST /api/pull`). Each new email must carry a DKIM pass for the bank's domain
+(`BANK_DOMAIN` in `Mailbox.kt`), is recorded by Message-ID (never imported twice) and gets the
+`Kontor/Imported` label. Emails Kontor cannot read create no Transactions and are recorded for Review.
+`GET /api/status` shows the Mailbox section (`configured`, `lastPullAt`, `lastError`, `reviewCount`).
+Until the IMAP adapter exists (ticket #5), `Main.kt` has no Mailbox and Pulls answer 503.
+
+## Balance and Gaps
+
+Every Transaction Email's `Neuer Saldo` is stored as a Balance snapshot. Emails are applied in received
+order; for each one, previous Balance + its Transactions must equal its Balance, otherwise a Gap
+(Lücke) is recorded with the missing amount (signed, like a Transaction) and the dates from the previous
+Balance to this email. The first email of an Account only sets the starting Balance. An email a later
+Pull delivers out of order is slotted into received order: its successor's open Gap is re-computed
+(it may disappear); filled and acknowledged Gaps are never reopened or changed.
+
+A Gap is filled by creating a manual Transaction on the same Account for exactly the missing amount
+(`POST /api/transactions`), or acknowledged with `POST /api/gaps/{id}/acknowledge`; a record is kept
+either way. `GET /api/gaps[?state=OPEN|FILLED|ACKNOWLEDGED]` lists them; `GET /api/overview` returns the
+Übersicht data (`balances` per Account, `openGaps`) and is where later tickets add their sections.

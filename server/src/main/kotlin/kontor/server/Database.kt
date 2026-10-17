@@ -30,6 +30,84 @@ object Transactions : Table("transaction_") {
 
     /** ISO-8601 instant. */
     val createdAt = text("created_at")
+
+    /** The Transaction Email this was extracted from; null for manual Transactions. */
+    val emailId = long("email_id").references(ProcessedEmails.id).nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** States of a [ProcessedEmails] row. */
+enum class EmailState { PENDING, EXTRACTED, IN_REVIEW, DISMISSED }
+
+/** One Transaction Email Kontor has recorded. The unique Message-ID is the only deduplication mechanism (ADR-0003). */
+object ProcessedEmails : Table("processed_email") {
+    val id = long("id").autoIncrement()
+    val messageId = text("message_id").uniqueIndex()
+
+    /** ISO-8601 instant the email arrived in the Mailbox. */
+    val receivedAt = text("received_at")
+
+    /** An [EmailState] name. */
+    val state = text("state")
+
+    /** The complete raw message, kept for Review. */
+    val raw = text("raw")
+
+    /** The Account of the Import Rule that first matched the email. */
+    val accountId = long("account_id").references(Accounts.id)
+
+    /** ISO-8601 instant Kontor recorded it. */
+    val recordedAt = text("recorded_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** The Balance an Account had after a Transaction Email, as the email reported it. */
+object BalanceSnapshots : Table("balance_snapshot") {
+    val id = long("id").autoIncrement()
+    val accountId = long("account_id").references(Accounts.id)
+
+    /** ISO-8601 local date of the email. */
+    val date = text("date")
+    val cents = long("cents")
+    val emailId = long("email_id").references(ProcessedEmails.id).uniqueIndex()
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** A Gap the Gap check found: bookings that never arrived as emails. One per revealing email. */
+object Gaps : Table("gap") {
+    val id = long("id").autoIncrement()
+    val accountId = long("account_id").references(Accounts.id)
+
+    /** ISO-8601 local dates: the previous Balance's date and the revealing email's date. */
+    val fromDate = text("from_date")
+    val toDate = text("to_date")
+
+    /** Signed euro cents: the new Balance minus (previous Balance + the email's Transactions). */
+    val missingCents = long("missing_cents")
+
+    /** A [kontor.shared.GapState] name. */
+    val state = text("state")
+
+    /** The Transaction Email whose Balance did not add up. */
+    val emailId = long("email_id").references(ProcessedEmails.id).uniqueIndex()
+    val createdAt = text("created_at")
+
+    /** ISO-8601 instant it was filled or acknowledged. */
+    val resolvedAt = text("resolved_at").nullable()
+    val fillingTransactionId = long("filling_transaction_id").references(Transactions.id).nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+object ImportRules : Table("import_rule") {
+    val id = long("id").autoIncrement()
+
+    /** `LABEL` or `SENDER`. */
+    val selectorType = text("selector_type")
+    val selector = text("selector")
+    val accountId = long("account_id").references(Accounts.id)
+
+    /** ISO-8601 local date: the Backfill reaches back to here. */
+    val startDate = text("start_date")
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -39,7 +117,9 @@ private val seededAccounts = listOf("Giro", "Bargeld")
 fun openDatabase(path: String): Database {
     val db = Database.connect("jdbc:sqlite:$path?journal_mode=WAL&busy_timeout=5000&foreign_keys=on", "org.sqlite.JDBC")
     transaction(db) {
-        SchemaUtils.create(Accounts, Transactions)
+        // Adds only new tables and nullable columns, which is all a Kontor release may do until there is a real migration tool.
+        @Suppress("DEPRECATION")
+        SchemaUtils.createMissingTablesAndColumns(Accounts, ProcessedEmails, Transactions, ImportRules, BalanceSnapshots, Gaps)
         if (Accounts.selectAll().empty()) {
             seededAccounts.forEach { account -> Accounts.insert { it[name] = account } }
         }

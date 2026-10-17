@@ -18,7 +18,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import kontor.shared.Destination
 
-/** Übersicht, Prüfen and Einstellungen are placeholders until their own tickets land. */
+/** Prüfen is a placeholder until its ticket lands. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlaceholderScreen(destination: Destination) {

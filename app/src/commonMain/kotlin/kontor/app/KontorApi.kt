@@ -5,9 +5,11 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
+import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -15,6 +17,12 @@ import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kontor.shared.AccountDto
 import kontor.shared.CreateTransactionRequest
+import kontor.shared.GapDto
+import kontor.shared.ImportRuleDto
+import kontor.shared.ImportRuleRequest
+import kontor.shared.OverviewDto
+import kontor.shared.PullResultDto
+import kontor.shared.StatusDto
 import kontor.shared.TransactionDto
 
 /** Thin client of the Kontor server API. */
@@ -43,6 +51,34 @@ class KontorApi(baseUrl: String) {
             contentType(ContentType.Application.Json)
             setBody(request)
         }.body()
+
+    suspend fun overview(): OverviewDto = client.get("api/overview").body()
+
+    /** Marks a Lücke "zur Kenntnis genommen". */
+    suspend fun acknowledgeGap(id: Long): GapDto = client.post("api/gaps/$id/acknowledge").body()
+
+    suspend fun status(): StatusDto = client.get("api/status").body()
+
+    suspend fun importRules(): List<ImportRuleDto> = client.get("api/import-rules").body()
+
+    suspend fun createImportRule(request: ImportRuleRequest): ImportRuleDto =
+        client.post("api/import-rules") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.body()
+
+    suspend fun updateImportRule(id: Long, request: ImportRuleRequest): ImportRuleDto =
+        client.put("api/import-rules/$id") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.body()
+
+    suspend fun deleteImportRule(id: Long) {
+        client.delete("api/import-rules/$id")
+    }
+
+    /** Pull now ("Jetzt abrufen"). */
+    suspend fun pull(): PullResultDto = client.post("api/pull").body()
 }
 
 /** `100.64.0.1:8080` becomes `http://100.64.0.1:8080`; a trailing slash is dropped. */

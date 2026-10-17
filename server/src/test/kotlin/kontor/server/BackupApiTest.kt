@@ -175,6 +175,6 @@ class BackupApiTest {
 
     @Test
     fun statusWithoutBackupConfiguredReportsNothing() = kontorTest {
-        assertEquals(StatusDto(BackupStatusDto()), status())
+        assertEquals(BackupStatusDto(), status().backup)
     }
 }

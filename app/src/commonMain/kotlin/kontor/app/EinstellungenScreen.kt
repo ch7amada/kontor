@@ -1,0 +1,287 @@
+package kontor.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+import kontor.shared.AccountDto
+import kontor.shared.Destination
+import kontor.shared.ImportRuleDto
+import kontor.shared.ImportRuleRequest
+import kontor.shared.MailboxStatusDto
+import kontor.shared.PullResultDto
+import kontor.shared.SelectorType
+import kontor.shared.formatGermanDate
+import kontor.shared.parseGermanOrIsoDate
+import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
+import kotlinx.datetime.todayIn
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+private val SelectorType.label: String
+    get() = when (this) {
+        SelectorType.LABEL -> "Label"
+        SelectorType.SENDER -> "Absender"
+    }
+
+/** Einstellungen: the Postfach (status, "Jetzt abrufen") and the Importregeln. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun EinstellungenScreen(api: KontorApi) {
+    val scope = rememberCoroutineScope()
+    var accounts by remember { mutableStateOf<List<AccountDto>>(emptyList()) }
+    var rules by remember { mutableStateOf<List<ImportRuleDto>>(emptyList()) }
+    var status by remember { mutableStateOf<MailboxStatusDto?>(null) }
+    var loadError by remember { mutableStateOf(false) }
+    var pulling by remember { mutableStateOf(false) }
+    var pullMessage by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<ImportRuleDto?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<ImportRuleDto?>(null) }
+
+    suspend fun load() {
+        try {
+            accounts = api.accounts()
+            rules = api.importRules()
+            status = api.status().mailbox
+            loadError = false
+        } catch (e: Exception) {
+            loadError = true
+        }
+    }
+    LaunchedEffect(api) { load() }
+
+    fun pullNow() {
+        pulling = true
+        pullMessage = null
+        scope.launch {
+            pullMessage = try {
+                describe(api.pull())
+            } catch (e: Exception) {
+                "Abruf nicht möglich. Ist ein Postfach konfiguriert und der Server erreichbar?"
+            }
+            load()
+            pulling = false
+        }
+    }
+
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        contentWindowInsets = WindowInsets(0),
+        topBar = { LargeFlexibleTopAppBar(title = { Text(Destination.EINSTELLUNGEN.label) }, scrollBehavior = scrollBehavior) },
+    ) { padding ->
+        LazyColumn(
+            Modifier.padding(padding).fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { SectionTitle("Postfach") }
+            item {
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (loadError) Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
+                        status?.let { StatusLines(it) }
+                        pullMessage?.let { Text(it) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = ::pullNow, enabled = !pulling && status?.configured == true) {
+                                Text(if (pulling) "Abruf läuft …" else "Jetzt abrufen")
+                            }
+                            if (loadError) OutlinedButton(onClick = { scope.launch { load() } }) { Text("Erneut versuchen") }
+                        }
+                    }
+                }
+            }
+            item { SectionTitle("Importregeln") }
+            if (rules.isEmpty() && !loadError) {
+                item { Text("Noch keine Importregeln.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(rules, key = { it.id }) { rule ->
+                ListItem(
+                    headlineContent = { Text("${rule.selectorType.label}: ${rule.selector}") },
+                    supportingContent = {
+                        Text("Konto ${accounts.firstOrNull { it.id == rule.accountId }?.name ?: "?"} · ab ${formatGermanDate(rule.startDate)}")
+                    },
+                    trailingContent = {
+                        Row {
+                            TextButton(onClick = { editing = rule }) { Text("Bearbeiten") }
+                            TextButton(onClick = { deleting = rule }) { Text("Löschen") }
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+            item {
+                Button(onClick = { adding = true }, enabled = accounts.isNotEmpty()) { Text("Importregel hinzufügen") }
+            }
+        }
+    }
+
+    if (adding || editing != null) {
+        ImportRuleDialog(
+            accounts = accounts,
+            initial = editing,
+            onDismiss = { adding = false; editing = null },
+            onSave = { request ->
+                editing?.let { api.updateImportRule(it.id, request) } ?: api.createImportRule(request)
+                load()
+                adding = false
+                editing = null
+            },
+        )
+    }
+    deleting?.let { rule ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Importregel löschen?") },
+            text = { Text("Bereits importierte Umsätze bleiben erhalten.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            api.deleteImportRule(rule.id)
+                        } catch (e: Exception) {
+                            // The reload below shows whether it still exists.
+                        }
+                        load()
+                        deleting = null
+                    }
+                }) { Text("Löschen") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Abbrechen") } },
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun StatusLines(status: MailboxStatusDto) {
+    if (!status.configured) {
+        Text("Kein Postfach konfiguriert. Zugangsdaten gehören in die Server-Konfiguration.")
+        return
+    }
+    Text(status.lastPullAt?.let { "Letzter Abruf: ${formatMoment(it)}" } ?: "Noch kein Abruf.")
+    status.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (status.reviewCount > 0) Text("Zum Prüfen: ${status.reviewCount}")
+}
+
+private fun formatMoment(instant: Instant): String {
+    val local = instant.toLocalDateTime(TimeZone.currentSystemDefault())
+    return "${formatGermanDate(local.date)} ${local.hour.toString().padStart(2, '0')}:${local.minute.toString().padStart(2, '0')}"
+}
+
+private fun describe(result: PullResultDto): String {
+    val parts = mutableListOf("${result.newEmails} neue E-Mails", "${result.transactions} Umsätze")
+    if (result.unreadable > 0) parts += "${result.unreadable} nicht lesbar (zum Prüfen)"
+    if (result.skippedDkim > 0) parts += "${result.skippedDkim} ohne DKIM-Bestätigung übersprungen"
+    return "Abruf beendet: " + parts.joinToString(", ") + "."
+}
+
+@Composable
+private fun ImportRuleDialog(
+    accounts: List<AccountDto>,
+    initial: ImportRuleDto?,
+    onDismiss: () -> Unit,
+    onSave: suspend (ImportRuleRequest) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var type by remember { mutableStateOf(initial?.selectorType ?: SelectorType.LABEL) }
+    var selector by remember { mutableStateOf(initial?.selector ?: "") }
+    var accountId by remember { mutableStateOf(initial?.accountId ?: accounts.firstOrNull { it.name == "Giro" }?.id ?: accounts.first().id) }
+    var startDate by remember {
+        mutableStateOf(formatGermanDate(initial?.startDate ?: Clock.System.todayIn(TimeZone.currentSystemDefault())))
+    }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        val date = parseGermanOrIsoDate(startDate)
+        error = when {
+            selector.isBlank() -> if (type == SelectorType.LABEL) "Label fehlt." else "Absender fehlt."
+            date == null -> "Datum bitte als TT.MM.JJJJ eingeben."
+            else -> null
+        }
+        if (error != null) return
+        scope.launch {
+            try {
+                onSave(ImportRuleRequest(type, selector.trim(), accountId, date!!))
+            } catch (e: Exception) {
+                error = "Speichern fehlgeschlagen. Server erreichbar?"
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Neue Importregel" else "Importregel bearbeiten") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SelectorType.entries.forEach { option ->
+                        FilterChip(selected = type == option, onClick = { type = option }, label = { Text(option.label) })
+                    }
+                }
+                OutlinedTextField(
+                    selector,
+                    { selector = it },
+                    label = { Text(if (type == SelectorType.LABEL) "Name des Labels" else "Absender-Adresse") },
+                    singleLine = true,
+                )
+                Text("Konto")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    accounts.forEach { account ->
+                        FilterChip(selected = accountId == account.id, onClick = { accountId = account.id }, label = { Text(account.name) })
+                    }
+                }
+                OutlinedTextField(
+                    startDate,
+                    { startDate = it },
+                    label = { Text("Abrufen ab") },
+                    supportingText = { Text("TT.MM.JJJJ") },
+                    singleLine = true,
+                )
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = { TextButton(onClick = ::submit) { Text("Speichern") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}

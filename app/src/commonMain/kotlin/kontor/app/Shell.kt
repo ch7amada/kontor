@@ -99,10 +99,10 @@ fun Shell(
                 }
             }
             NavHost(navController, startDestination = Destination.UEBERSICHT.route, modifier = Modifier.weight(1f)) {
-                composable(Destination.UEBERSICHT.route) { PlaceholderScreen(Destination.UEBERSICHT) }
+                composable(Destination.UEBERSICHT.route) { UebersichtScreen(api, onChangeServer) }
                 composable(Destination.UMSAETZE.route) { UmsaetzeScreen(api, onChangeServer) }
                 composable(Destination.PRUEFEN.route) { PlaceholderScreen(Destination.PRUEFEN) }
-                composable(Destination.EINSTELLUNGEN.route) { PlaceholderScreen(Destination.EINSTELLUNGEN) }
+                composable(Destination.EINSTELLUNGEN.route) { EinstellungenScreen(api) }
             }
             // After the NavHost, so the graph exists when the host binds the controller (the Scaffold content is composed later).
             LaunchedEffect(navController) { onNavController(navController) }

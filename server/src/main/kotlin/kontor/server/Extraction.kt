@@ -1,0 +1,73 @@
+package kontor.server
+
+import jakarta.mail.BodyPart
+import jakarta.mail.Multipart
+import jakarta.mail.Part
+import jakarta.mail.Session
+import jakarta.mail.internet.MimeMessage
+import kontor.shared.parseEuroCents
+import java.util.Properties
+
+/** One `<Merchant>: <signed amount> EUR` line. [cents] is negative for outgoing. */
+data class ExtractedLine(val merchant: String, val cents: Long)
+
+sealed interface Extraction {
+    /** Every line read, plus the `Neuer Saldo`. */
+    data class Readable(val lines: List<ExtractedLine>, val balanceCents: Long) : Extraction
+
+    /** Anything at all could not be read: the whole email goes to Review. */
+    data object Unreadable : Extraction
+}
+
+private val header = Regex("""^auf dem Konto \*\S+ wurden folgende Umsätze verbucht:$""")
+private val saldoLine = Regex("""^Neuer Saldo:\s*([-−+]?)\s*(\S+)\s+EUR$""")
+private val bookingLine = Regex("""^(.+):\s*([-−+]?)\s*(\S+)\s+EUR$""")
+
+/**
+ * Reads a Sparkasse Kontowecker email: the greeting, the `auf dem Konto *NNNN ...` line, one or more
+ * booking lines and `Neuer Saldo: <amount> EUR`. All-or-nothing: any unreadable line or a missing Saldo
+ * makes the whole email [Extraction.Unreadable]. Amounts are parsed with integer arithmetic only.
+ */
+fun extract(raw: String): Extraction {
+    val text = plainText(raw) ?: return Extraction.Unreadable
+    val lines = text.replace(' ', ' ').lines().map { it.trim() }
+    val start = lines.indexOfFirst { header.matches(it) }
+    if (start < 0) return Extraction.Unreadable
+
+    val bookings = mutableListOf<ExtractedLine>()
+    for (line in lines.drop(start + 1)) {
+        if (line.isEmpty()) continue
+        saldoLine.matchEntire(line)?.let { saldo ->
+            val balance = signedCents(saldo.groupValues[1], saldo.groupValues[2]) ?: return Extraction.Unreadable
+            return if (bookings.isEmpty()) Extraction.Unreadable else Extraction.Readable(bookings, balance)
+        }
+        val match = bookingLine.matchEntire(line) ?: return Extraction.Unreadable
+        val cents = signedCents(match.groupValues[2], match.groupValues[3]) ?: return Extraction.Unreadable
+        if (cents == 0L) return Extraction.Unreadable
+        bookings += ExtractedLine(match.groupValues[1].trim(), cents)
+    }
+    return Extraction.Unreadable // no Saldo
+}
+
+private fun signedCents(sign: String, amount: String): Long? {
+    val magnitude = parseEuroCents(amount) ?: return null
+    return if (sign == "-" || sign == "−") -magnitude else magnitude
+}
+
+/** The first `text/plain` body of the MIME message, decoded; null if there is none or the message is malformed. */
+private fun plainText(raw: String): String? = runCatching {
+    val message = MimeMessage(Session.getInstance(Properties()), raw.byteInputStream(Charsets.UTF_8))
+    firstPlain(message)
+}.getOrNull()
+
+private fun firstPlain(part: Part): String? {
+    if (part.isMimeType("text/plain")) return part.content as? String
+    if (part.isMimeType("multipart/*")) {
+        val multipart = part.content as? Multipart ?: return null
+        for (i in 0 until multipart.count) {
+            val body: BodyPart = multipart.getBodyPart(i)
+            firstPlain(body)?.let { return it }
+        }
+    }
+    return null
+}

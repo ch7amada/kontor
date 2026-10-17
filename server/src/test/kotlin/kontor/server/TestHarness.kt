@@ -14,28 +14,31 @@ class TestClock(var now: Instant) : Clock {
     override fun now(): Instant = now
 }
 
-class TestKontor(val client: HttpClient, val clock: TestClock)
+class TestKontor(val client: HttpClient, val clock: TestClock, val mailbox: FakeMailbox)
 
-/** Runs the real Ktor application in-process on [dbFile], with a controllable clock. */
+/** Runs the real Ktor application in-process on [dbFile], with a controllable clock and a fake Mailbox. */
 fun runServer(
     dbFile: Path,
     clock: TestClock = TestClock(Instant.parse("2026-03-14T09:30:00Z")),
     backup: BackupConfig? = null,
+    mailbox: FakeMailbox = FakeMailbox(),
+    pullSchedule: PullSchedule? = null,
     block: suspend TestKontor.() -> Unit,
 ) = testApplication {
-    application { kontorModule(openDatabase(dbFile.toString()), clock, backup) }
+    application { kontorModule(openDatabase(dbFile.toString()), clock, backup, mailbox, pullSchedule) }
     val client = createClient { install(ContentNegotiation) { json() } }
-    TestKontor(client, clock).block()
+    TestKontor(client, clock, mailbox).block()
 }
 
 /** [runServer] on a fresh temporary SQLite database. */
 fun kontorTest(
     clock: TestClock = TestClock(Instant.parse("2026-03-14T09:30:00Z")),
+    pullSchedule: PullSchedule? = null,
     block: suspend TestKontor.() -> Unit,
 ) {
     val dbFile = Files.createTempFile("kontor-test", ".db")
     try {
-        runServer(dbFile, clock, block = block)
+        runServer(dbFile, clock, pullSchedule = pullSchedule, block = block)
     } finally {
         Files.deleteIfExists(dbFile)
     }

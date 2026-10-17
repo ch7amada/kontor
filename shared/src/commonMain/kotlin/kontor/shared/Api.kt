@@ -51,6 +51,6 @@ data class BackupStatusDto(
     val lastError: String? = null,
 )
 
-/** `GET /api/status`: server health. Later health sections (Mailbox) are added as further fields. */
+/** `GET /api/status`: server health. Backup and Mailbox sections. */
 @Serializable
-data class StatusDto(val backup: BackupStatusDto)
+data class StatusDto(val backup: BackupStatusDto, val mailbox: MailboxStatusDto = MailboxStatusDto())
