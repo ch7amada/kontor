@@ -68,6 +68,7 @@ import kontor.shared.UmsatzFormCheck
 import kontor.shared.checkUmsatzForm
 import kontor.shared.formatDayLabel
 import kontor.shared.formatEuro
+import kontor.shared.formatOriginalAmount
 import kontor.shared.formatGermanDate
 import kontor.shared.formatMonthLabel
 import kontor.shared.monthKey
@@ -236,7 +237,13 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                             headlineContent = { Text(tx.merchant) },
                             supportingContent = {
                                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(listOfNotNull(accounts.firstOrNull { it.id == tx.accountId }?.name, tx.note).joinToString(" · "))
+                                    Text(
+                                        listOfNotNull(
+                                            accounts.firstOrNull { it.id == tx.accountId }?.name,
+                                            tx.originalAmount?.let { "Original ${formatOriginalAmount(it)}" },
+                                            tx.note,
+                                        ).joinToString(" · "),
+                                    )
                                     AssistChip(
                                         onClick = { editing = tx },
                                         label = {
@@ -338,6 +345,8 @@ private fun UmsatzDialog(
     var merchant by remember { mutableStateOf(tx.merchant) }
     var date by remember { mutableStateOf(formatGermanDate(tx.date)) }
     var accountId by remember { mutableStateOf(tx.accountId) }
+    var originalAmount by remember { mutableStateOf(tx.originalAmount?.let { formatOriginalAmount(it).substringBeforeLast(' ') } ?: "") }
+    var originalCurrency by remember { mutableStateOf(tx.originalAmount?.currency ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     val editsEnabled = LocalEditsEnabled.current
     var confirmDelete by remember { mutableStateOf(false) }
@@ -348,12 +357,15 @@ private fun UmsatzDialog(
             scope.launch { error = writeError(SAVE_FAILED) { onSave(categoryPart) } }
             return
         }
-        val fields = when (val check = checkUmsatzForm(date, merchant, amount)) {
+        val fields = when (val check = checkUmsatzForm(date, merchant, amount, originalAmount, originalCurrency)) {
             is UmsatzFormCheck.Invalid -> { error = check.message; return }
             is UmsatzFormCheck.Valid -> check.fields
         }
         error = null
-        val request = categoryPart.copy(accountId = accountId, date = fields.date, amountCents = fields.amountCents, direction = direction, merchant = fields.merchant)
+        val request = categoryPart.copy(
+            accountId = accountId, date = fields.date, amountCents = fields.amountCents, direction = direction, merchant = fields.merchant,
+            originalAmount = fields.originalAmount, clearOriginalAmount = fields.originalAmount == null && tx.originalAmount != null,
+        )
         scope.launch { error = writeError(SAVE_FAILED) { onSave(request) } }
     }
 
@@ -376,6 +388,8 @@ private fun UmsatzDialog(
                 OutlinedTextField(amount, { amount = it }, enabled = !imported && editsEnabled, label = { Text("Betrag (EUR)") }, singleLine = true)
                 OutlinedTextField(merchant, { merchant = it }, enabled = !imported && editsEnabled, label = { Text("Händler") }, singleLine = true)
                 OutlinedTextField(date, { date = it }, enabled = !imported && editsEnabled, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
+                // Kept for reference only; imported Umsätze have none (the bank email reports EUR).
+                if (!imported) OriginalAmountFields(originalAmount, { originalAmount = it }, originalCurrency, { originalCurrency = it }, enabled = editsEnabled)
                 Text("Konto", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     accounts.forEach { account ->
@@ -439,15 +453,19 @@ private fun NewUmsatzDialog(
     var direction by remember { mutableStateOf(initialDirection) }
     var merchant by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var originalAmount by remember { mutableStateOf("") }
+    var originalCurrency by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
-        val fields = when (val check = checkUmsatzForm(date, merchant, amount)) {
+        val fields = when (val check = checkUmsatzForm(date, merchant, amount, originalAmount, originalCurrency)) {
             is UmsatzFormCheck.Invalid -> { error = check.message; return }
             is UmsatzFormCheck.Valid -> check.fields
         }
         error = null
-        val request = CreateTransactionRequest(account.id, fields.date, fields.amountCents!!, direction, fields.merchant, note.trim().ifEmpty { null })
+        val request = CreateTransactionRequest(
+            account.id, fields.date, fields.amountCents!!, direction, fields.merchant, note.trim().ifEmpty { null }, fields.originalAmount,
+        )
         scope.launch { error = writeError(SAVE_FAILED) { onSave(request) } }
     }
 
@@ -464,6 +482,7 @@ private fun NewUmsatzDialog(
                 OutlinedTextField(amount, { amount = it }, label = { Text("Betrag (EUR)") }, singleLine = true)
                 OutlinedTextField(merchant, { merchant = it }, label = { Text("Händler") }, singleLine = true)
                 OutlinedTextField(date, { date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
+                OriginalAmountFields(originalAmount, { originalAmount = it }, originalCurrency, { originalCurrency = it })
                 OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -471,4 +490,25 @@ private fun NewUmsatzDialog(
         confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
+}
+
+/** The optional Original Amount of a manual Umsatz: amount and ISO currency code, for reference only (never in totals). */
+@Composable
+internal fun OriginalAmountFields(
+    amount: String,
+    onAmount: (String) -> Unit,
+    currency: String,
+    onCurrency: (String) -> Unit,
+    enabled: Boolean = true,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            amount, onAmount, Modifier.weight(2f), enabled = enabled, singleLine = true,
+            label = { Text("Originalbetrag (optional)") }, supportingText = { Text("bei Fremdwährung") },
+        )
+        OutlinedTextField(
+            currency, { onCurrency(it.uppercase().take(3)) }, Modifier.weight(1f), enabled = enabled, singleLine = true,
+            label = { Text("Währung") }, supportingText = { Text("z. B. USD") },
+        )
+    }
 }

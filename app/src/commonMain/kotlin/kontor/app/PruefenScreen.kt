@@ -280,6 +280,8 @@ private class UmsatzDraft(date: String) {
     var amount by mutableStateOf("")
     var merchant by mutableStateOf("")
     var date by mutableStateOf(date)
+    var originalAmount by mutableStateOf("")
+    var originalCurrency by mutableStateOf("")
 }
 
 @Composable
@@ -298,14 +300,14 @@ private fun ResolveDialog(
 
     fun submit() {
         val lines = drafts.mapIndexed { index, draft ->
-            val fields = when (val check = checkUmsatzForm(draft.date, draft.merchant, draft.amount)) {
+            val fields = when (val check = checkUmsatzForm(draft.date, draft.merchant, draft.amount, draft.originalAmount, draft.originalCurrency)) {
                 is UmsatzFormCheck.Invalid -> {
                     error = if (drafts.size > 1) "Umsatz ${index + 1}: ${check.message}" else check.message
                     return
                 }
                 is UmsatzFormCheck.Valid -> check.fields
             }
-            ResolveTransactionRequest(fields.date, fields.amountCents!!, draft.direction, fields.merchant)
+            ResolveTransactionRequest(fields.date, fields.amountCents!!, draft.direction, fields.merchant, originalAmount = fields.originalAmount)
         }
         error = null
         saving = true
@@ -335,6 +337,7 @@ private fun ResolveDialog(
                     OutlinedTextField(draft.merchant, { draft.merchant = it }, label = { Text("Händler") }, singleLine = true)
                     OutlinedTextField(draft.amount, { draft.amount = it }, label = { Text("Betrag (EUR)") }, singleLine = true)
                     OutlinedTextField(draft.date, { draft.date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
+                    OriginalAmountFields(draft.originalAmount, { draft.originalAmount = it }, draft.originalCurrency, { draft.originalCurrency = it })
                     if (drafts.size > 1) TextButton(onClick = { drafts.removeAt(index) }) { Text("Entfernen") }
                 }
                 TextButton(onClick = { drafts += UmsatzDraft(receivedOn) }) { Text("Weiteren Umsatz hinzufügen") }

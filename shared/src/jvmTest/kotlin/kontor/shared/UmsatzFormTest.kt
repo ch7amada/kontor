@@ -27,6 +27,42 @@ class UmsatzFormTest {
     }
 
     @Test
+    fun anOriginalAmountIsOptionalAndParsedInItsCurrencysMinorUnits() {
+        val plain = checkUmsatzForm("12.03.2026", "Diner", amount = "13,80") as UmsatzFormCheck.Valid
+        assertEquals(null, plain.fields.originalAmount)
+
+        val dollars = checkUmsatzForm("12.03.2026", "Diner", amount = "13,80", originalAmount = "15", originalCurrency = " usd ") as UmsatzFormCheck.Valid
+        assertEquals(OriginalAmountDto(1_500, "USD"), dollars.fields.originalAmount)
+
+        val yen = checkUmsatzForm("12.03.2026", "Ramen", amount = "60", originalAmount = "1.000", originalCurrency = "JPY") as UmsatzFormCheck.Valid
+        assertEquals(OriginalAmountDto(1_000, "JPY"), yen.fields.originalAmount)
+    }
+
+    @Test
+    fun anIncompleteOrInvalidOriginalAmountIsReported() {
+        assertEquals(
+            UmsatzFormCheck.Invalid("Originalbetrag und Währung bitte zusammen angeben."),
+            checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalAmount = "15"),
+        )
+        assertEquals(
+            UmsatzFormCheck.Invalid("Originalbetrag und Währung bitte zusammen angeben."),
+            checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalCurrency = "USD"),
+        )
+        assertEquals(
+            UmsatzFormCheck.Invalid("Originalbetrag bitte als Zahl eingeben, z. B. 12,50."),
+            checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalAmount = "15,5", originalCurrency = "JPY"),
+        )
+        assertEquals(
+            UmsatzFormCheck.Invalid(originalAmountProblem(OriginalAmountDto(1, "EUR"))!!),
+            checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalAmount = "1", originalCurrency = "eur"),
+        )
+        assertEquals(
+            UmsatzFormCheck.Invalid(originalAmountProblem(OriginalAmountDto(1, "DOLLAR"))!!),
+            checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalAmount = "1", originalCurrency = "Dollar"),
+        )
+    }
+
+    @Test
     fun theFirstProblemInFieldOrderIsReported() {
         assertEquals(UmsatzFormCheck.Invalid("Betrag bitte als Zahl eingeben, z. B. 12,50."), checkUmsatzForm("kein Datum", "", amount = "0"))
         assertEquals(UmsatzFormCheck.Invalid("Betrag bitte als Zahl eingeben, z. B. 12,50."), checkUmsatzForm("12.03.2026", "Bäckerei", amount = "zwölf"))
