@@ -155,7 +155,7 @@ private fun KontostandCard(overview: OverviewDto) {
                 giro.asOf?.let { Text("Stand ${formatGermanDate(it)}", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             } else {
                 Text("Noch kein Kontostand", style = MaterialTheme.typography.headlineSmall)
-                Text("Er erscheint mit dem ersten abgerufenen Umsatzwecker.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Er erscheint mit dem ersten Abruf.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -183,7 +183,7 @@ private fun LueckeCard(gap: GapDto, enabled: Boolean, onAcknowledge: () -> Unit,
 private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (LocalDate, String, String?) -> Unit) {
     val scope = rememberCoroutineScope()
     var date by remember { mutableStateOf(gap.toDate.toString()) }
-    var merchant by remember { mutableStateOf("Fehlende Buchung") }
+    var merchant by remember { mutableStateOf("Fehlender Umsatz") }
     var note by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
