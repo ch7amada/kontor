@@ -20,13 +20,13 @@ sealed interface Extraction {
 }
 
 private val header = Regex("""^auf dem Konto \*\S+ wurden folgende Umsätze verbucht:$""")
-private val saldoLine = Regex("""^Neuer Saldo:\s*([-−+]?)\s*(\S+)\s+EUR$""")
-private val bookingLine = Regex("""^(.+):\s*([-−+]?)\s*(\S+)\s+EUR$""")
+private val balanceLine = Regex("""^Neuer Saldo:\s*([-−+]?)\s*(\S+)\s+EUR$""")
+private val transactionLine = Regex("""^(.+):\s*([-−+]?)\s*(\S+)\s+EUR$""")
 
 /**
  * Reads a Sparkasse Kontowecker email: the greeting, the `auf dem Konto *NNNN ...` line, one or more
- * booking lines and `Neuer Saldo: <amount> EUR`. All-or-nothing: any unreadable line or a missing Saldo
- * makes the whole email [Extraction.Unreadable]. Amounts are parsed with integer arithmetic only.
+ * Transaction lines and the Balance line `Neuer Saldo: <amount> EUR`. All-or-nothing: any unreadable line or a missing
+ * Balance line makes the whole email [Extraction.Unreadable]. Amounts are parsed with integer arithmetic only.
  */
 fun extract(raw: String): Extraction {
     val text = plainText(raw) ?: return Extraction.Unreadable
@@ -34,19 +34,19 @@ fun extract(raw: String): Extraction {
     val start = lines.indexOfFirst { header.matches(it) }
     if (start < 0) return Extraction.Unreadable
 
-    val bookings = mutableListOf<ExtractedLine>()
+    val transactions = mutableListOf<ExtractedLine>()
     for (line in lines.drop(start + 1)) {
         if (line.isEmpty()) continue
-        saldoLine.matchEntire(line)?.let { saldo ->
-            val balance = signedCents(saldo.groupValues[1], saldo.groupValues[2]) ?: return Extraction.Unreadable
-            return if (bookings.isEmpty()) Extraction.Unreadable else Extraction.Readable(bookings, balance)
+        balanceLine.matchEntire(line)?.let { match ->
+            val balance = signedCents(match.groupValues[1], match.groupValues[2]) ?: return Extraction.Unreadable
+            return if (transactions.isEmpty()) Extraction.Unreadable else Extraction.Readable(transactions, balance)
         }
-        val match = bookingLine.matchEntire(line) ?: return Extraction.Unreadable
+        val match = transactionLine.matchEntire(line) ?: return Extraction.Unreadable
         val cents = signedCents(match.groupValues[2], match.groupValues[3]) ?: return Extraction.Unreadable
         if (cents == 0L) return Extraction.Unreadable
-        bookings += ExtractedLine(match.groupValues[1].trim(), cents)
+        transactions += ExtractedLine(match.groupValues[1].trim(), cents)
     }
-    return Extraction.Unreadable // no Saldo
+    return Extraction.Unreadable // no Balance line
 }
 
 private fun signedCents(sign: String, amount: String): Long? {

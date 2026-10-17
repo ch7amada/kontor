@@ -86,7 +86,7 @@ class GapsApiTest {
 
     @Test
     fun theFirstEmailOfAnAccountOnlySetsTheStartingBalance() = kontorTest {
-        // Its Saldo (500,00) says nothing about what came before it.
+        // Its Balance (500,00) says nothing about what came before it.
         pullFrom("saldo-1" to day1)
 
         assertEquals(50_000L, overview().balances.single { it.name == "Giro" }.balanceCents)
@@ -109,7 +109,7 @@ class GapsApiTest {
     }
 
     @Test
-    fun anUnseenIncomingBookingGivesAPositiveMissingAmount() = kontorTest {
+    fun anUnseenIncomingTransactionGivesAPositiveMissingAmount() = kontorTest {
         // After saldo-1 (500,00) the income email (+2.450,00) should report 2.950,00; it reports 3.062,40, so +112,40 is unseen.
         pullFrom("saldo-1" to day1, "income" to day2)
 
@@ -248,7 +248,7 @@ class GapsApiTest {
         val imported = client.get("/api/transactions").body<List<TransactionDto>>().single { it.amountCents == -500L }
         assertEquals(HttpStatusCode.NoContent, client.delete("/api/transactions/${imported.id}").status)
 
-        // saldo-2 (490,00) arrives late, so saldo-3 is checked again: the bank still reported its -5,00 booking.
+        // saldo-2 (490,00) arrives late, so saldo-3 is checked again: the bank still reported its -5,00 Transaction.
         pull("saldo-2" to day2)
 
         assertEquals(emptyList(), gaps())

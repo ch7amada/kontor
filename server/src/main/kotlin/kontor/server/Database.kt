@@ -108,7 +108,7 @@ object BalanceSnapshots : Table("balance_snapshot") {
     override val primaryKey = PrimaryKey(id)
 }
 
-/** A Gap the Gap check found: bookings that never arrived as emails. One per revealing email. */
+/** A Gap the Gap check found: Transactions that never arrived as emails. One per revealing email. */
 object Gaps : Table("gap") {
     val id = long("id").autoIncrement()
     val accountId = long("account_id").references(Accounts.id)

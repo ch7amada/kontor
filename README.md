@@ -105,7 +105,7 @@ Balance to this email. The first email of an Account only sets the starting Bala
 Pull delivers out of order is slotted into received order: its successor's open Gap is re-computed
 (it may disappear); filled and acknowledged Gaps are never reopened or changed.
 
-An email that went to Prüfen records no Balance, but the bank's next Balance includes its bookings. So the expected
+An email that went to Prüfen records no Balance, but the bank's next Balance includes its Transactions. So the expected
 Balance is previous Balance + this email's Transactions + the Transactions on that Account entered in Prüfen for
 emails received between the previous Balance's email and this one. Resolving an email in Prüfen re-checks the next
 Balance on the chosen Account the same way a late email does: an open Gap it explains is dropped (or narrowed).

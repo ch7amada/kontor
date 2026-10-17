@@ -118,7 +118,7 @@ private fun JdbcTransaction.emailOrder(emailId: Long) =
 
 /**
  * The Transactions on [accountId] that the owner entered in Review for emails received between [previous] and [step]:
- * those emails recorded no Balance, so their bookings are only in the ledger, and the bank's next Balance includes them.
+ * those emails recorded no Balance, so their Transactions are only in the ledger, and the bank's next Balance includes them.
  */
 private fun JdbcTransaction.bookedInReviewBetween(accountId: Long, previous: BalanceStep, step: BalanceStep): Long {
     val after = emailOrderOf(previous)
@@ -132,7 +132,7 @@ private fun JdbcTransaction.bookedInReviewBetween(accountId: Long, previous: Bal
 
 /**
  * A manual Transaction of exactly the missing amount on the Gap's Account fills the oldest such open Gap.
- * Only manual Transactions are offered here (the caller), as imported ones are the bank's own bookings.
+ * Only manual Transactions are offered here (the caller), as imported ones are the bank's own Transactions.
  */
 internal fun JdbcTransaction.fillGapFor(accountId: Long, signedCents: Long, transactionId: Long, now: Instant) {
     val gap = Gaps.selectAll()

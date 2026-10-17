@@ -330,7 +330,7 @@ class PullApiTest {
     }
 
     @Test
-    fun anEmailWithoutSaldoIsUnreadable() = kontorTest {
+    fun anEmailWithoutBalanceLineIsUnreadable() = kontorTest {
         rule()
         mailbox.add("missing-saldo", arrived, labels = setOf(label))
 

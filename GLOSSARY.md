@@ -37,7 +37,7 @@ _Avoid_: Payment, booking, entry, expense
 An incoming **Transaction** returning money from an earlier purchase; it never modifies the original **Transaction**.
 
 **Account**:
-Where money came from or went to: the Giro account whose bookings arrive by email, or Cash for manual entries.
+Where money came from or went to: the Giro account whose **Transactions** arrive by email, or Cash for manual entries.
 _Avoid_: Wallet, card, email account
 
 **Balance**:
@@ -45,7 +45,7 @@ The amount in an **Account** as last reported by a **Transaction Email**.
 _Avoid_: Saldo, total
 
 **Gap**:
-A mismatch where the previous **Balance** plus a **Transaction Email**'s **Transactions** does not equal the new **Balance**, meaning bookings were missed.
+A mismatch where the previous **Balance** plus a **Transaction Email**'s **Transactions** does not equal the new **Balance**, meaning **Transactions** were missed.
 
 **Acknowledged**:
 A **Gap** the owner has chosen to accept without filling it.
