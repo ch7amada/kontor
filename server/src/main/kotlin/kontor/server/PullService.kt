@@ -57,7 +57,7 @@ class PullService(
         configured = true,
         lastPullAt = lastPullAt,
         lastError = lastError,
-        reviewCount = transaction(db) { ProcessedEmails.selectAll().where { ProcessedEmails.state eq EmailState.IN_REVIEW.name }.count().toInt() },
+        reviewCount = reviewCount(db),
     )
 
     /** Pulls at startup and then whenever [PullSchedule.interval] has passed on the clock. */

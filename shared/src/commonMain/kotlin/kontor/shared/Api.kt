@@ -38,6 +38,8 @@ data class TransactionDto(
     val note: String? = null,
     val origin: Origin,
     val createdAt: Instant,
+    /** The Transaction Email this Transaction came from or was entered for (Review); null for plain manual Transactions. */
+    val emailId: Long? = null,
 )
 
 @Serializable

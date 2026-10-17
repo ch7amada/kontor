@@ -55,7 +55,7 @@ private fun signedCents(sign: String, amount: String): Long? {
 }
 
 /** The first `text/plain` body of the MIME message, decoded; null if there is none or the message is malformed. */
-private fun plainText(raw: String): String? = runCatching {
+internal fun plainText(raw: String): String? = runCatching {
     val message = MimeMessage(Session.getInstance(Properties()), raw.byteInputStream(Charsets.UTF_8))
     firstPlain(message)
 }.getOrNull()

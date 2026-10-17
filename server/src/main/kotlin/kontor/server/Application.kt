@@ -60,6 +60,7 @@ fun Application.kontorModule(
                 call.respond(StatusDto(backup = backupJob?.status ?: BackupStatusDto(), mailbox = pulls?.status() ?: MailboxStatusDto()))
             }
             importRuleRoutes(db)
+            reviewRoutes(db, clock)
             post("/pull") {
                 if (pulls == null) return@post call.respondError(HttpStatusCode.ServiceUnavailable, "Kein Postfach konfiguriert")
                 call.respond(pulls.pull())
@@ -106,7 +107,7 @@ fun Application.kontorModule(
 internal suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String) =
     respond(status, ApiError(message))
 
-private fun ResultRow.toDto(): TransactionDto {
+internal fun ResultRow.toDto(): TransactionDto {
     val cents = this[Transactions.amountCents]
     return TransactionDto(
         id = this[Transactions.id],
@@ -118,5 +119,6 @@ private fun ResultRow.toDto(): TransactionDto {
         note = this[Transactions.note],
         origin = Origin.valueOf(this[Transactions.origin]),
         createdAt = Instant.parse(this[Transactions.createdAt]),
+        emailId = this[Transactions.emailId],
     )
 }
