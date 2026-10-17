@@ -10,6 +10,7 @@ import kontor.shared.GapDto
 import kontor.shared.GapState
 import kontor.shared.OverviewDto
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -115,7 +116,7 @@ private fun JdbcTransaction.gaps(state: GapState? = null): List<GapDto> =
         .orderBy(Gaps.toDate to SortOrder.ASC, Gaps.id to SortOrder.ASC)
         .map { it.toGapDto() }
 
-/** `GET /api/gaps[?state=OPEN|FILLED|ACKNOWLEDGED]`, `POST /api/gaps/{id}/acknowledge` and `GET /api/overview`. */
+/** `GET /api/gaps[?state=OPEN|FILLED|ACKNOWLEDGED]`, `POST /api/gaps/{id}/acknowledge` and `GET /api/overview[?month=YYYY-MM]`. */
 internal fun Route.gapRoutes(db: Database, clock: Clock) {
     get("/gaps") {
         val raw = call.request.queryParameters["state"]
@@ -141,13 +142,18 @@ internal fun Route.gapRoutes(db: Database, clock: Clock) {
         }
     }
     get("/overview") {
+        val current = currentMonth(clock)
+        val month = when (val raw = call.request.queryParameters["month"]) {
+            null -> current
+            else -> runCatching { YearMonth.parse(raw) }.getOrNull() ?: return@get call.respondError(HttpStatusCode.BadRequest, "Ungültiger Monat")
+        }
         call.respond(
             transaction(db) {
                 val balances = Accounts.selectAll().orderBy(Accounts.id).map { account ->
                     val latest = sequence(account[Accounts.id]).lastOrNull()
                     AccountBalanceDto(account[Accounts.id], account[Accounts.name], latest?.balance, latest?.date)
                 }
-                OverviewDto(balances = balances, openGaps = gaps(GapState.OPEN))
+                OverviewDto(balances = balances, openGaps = gaps(GapState.OPEN), spending = spendingFor(month, current))
             },
         )
     }

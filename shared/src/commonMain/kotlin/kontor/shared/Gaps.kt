@@ -36,9 +36,10 @@ data class AccountBalanceDto(
     val asOf: LocalDate? = null,
 )
 
-/** `GET /api/overview`: the Übersicht data. Grows with later tickets (month totals, Category chart, Review count). */
+/** `GET /api/overview[?month=2026-10]`: the Übersicht data. [spending] is for the requested month (default: the current one). */
 @Serializable
 data class OverviewDto(
     val balances: List<AccountBalanceDto> = emptyList(),
     val openGaps: List<GapDto> = emptyList(),
+    val spending: SpendingDto? = null,
 )
