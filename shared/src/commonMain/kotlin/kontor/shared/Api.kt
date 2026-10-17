@@ -12,8 +12,13 @@ enum class Direction { OUT, IN }
 @Serializable
 enum class Origin { EMAIL, MANUAL }
 
+/** What an Account is, independent of its name: the Giro account the Transaction Emails report on, or Bargeld (cash). */
 @Serializable
-data class AccountDto(val id: Long, val name: String)
+enum class AccountKind { GIRO, CASH }
+
+/** [kind] is always set by the server; it is nullable only so an offline copy cached before it existed still reads. */
+@Serializable
+data class AccountDto(val id: Long, val name: String, val kind: AccountKind? = null)
 
 /** Create a manual Transaction. [amountCents] is the positive magnitude; [direction] decides the sign. */
 @Serializable

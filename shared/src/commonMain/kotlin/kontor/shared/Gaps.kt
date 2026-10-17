@@ -34,6 +34,7 @@ data class AccountBalanceDto(
     val balanceCents: Long? = null,
     /** The date of the email that reported it. */
     val asOf: LocalDate? = null,
+    val kind: AccountKind? = null,
 )
 
 /** `GET /api/overview[?month=2026-10]`: the Übersicht data. [spending] is for the requested month (default: the current one). */

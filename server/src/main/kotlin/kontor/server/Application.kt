@@ -15,6 +15,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kontor.shared.AccountDto
+import kontor.shared.AccountKind
 import kontor.shared.ApiError
 import kontor.shared.BackupStatusDto
 import kontor.shared.MailboxStatusDto
@@ -89,7 +90,7 @@ fun Application.kontorModule(
                 call.respond(pulls.pull())
             }
             get("/accounts") {
-                call.respond(transaction(db) { Accounts.selectAll().orderBy(Accounts.id).map { AccountDto(it[Accounts.id], it[Accounts.name]) } })
+                call.respond(transaction(db) { Accounts.selectAll().orderBy(Accounts.id).map { it.toAccountDto() } })
             }
             transactionRoutes(db, clock)
             post("/transactions") {
@@ -134,6 +135,10 @@ internal suspend fun io.ktor.server.application.ApplicationCall.pathId(notFoundM
         respondError(HttpStatusCode.NotFound, notFoundMessage)
         null
     }
+
+internal fun ResultRow.accountKind(): AccountKind? = this[Accounts.kind]?.let(AccountKind::valueOf)
+
+private fun ResultRow.toAccountDto() = AccountDto(this[Accounts.id], this[Accounts.name], accountKind())
 
 internal fun ResultRow.originalAmount(): OriginalAmountDto? {
     val minor = this[Transactions.originalAmountMinor] ?: return null

@@ -1,16 +1,24 @@
 package kontor.server
 
+import kontor.shared.AccountKind
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.exists
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import org.jetbrains.exposed.v1.jdbc.update
 
 object Accounts : Table("account") {
     val id = long("id").autoIncrement()
     val name = text("name").uniqueIndex()
+
+    /** A [kontor.shared.AccountKind] name, so the apps find the Giro account without relying on its name. */
+    val kind = text("kind").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -146,7 +154,7 @@ object ImportRules : Table("import_rule") {
     override val primaryKey = PrimaryKey(id)
 }
 
-private val seededAccounts = listOf("Giro", "Bargeld")
+private val seededAccounts = listOf("Giro" to AccountKind.GIRO, "Bargeld" to AccountKind.CASH)
 private val seededCategories =
     listOf("Lebensmittel", "Restaurant", "Transport", "Shopping", "Abos", "Wohnen", "Gesundheit", "Einkommen", "Sonstiges")
 
@@ -171,7 +179,11 @@ fun openDatabase(path: String): Database {
         )
         if (firstCategories) seededCategories.forEach { category -> Categories.insert { it[name] = category } }
         if (Accounts.selectAll().empty()) {
-            seededAccounts.forEach { account -> Accounts.insert { it[name] = account } }
+            seededAccounts.forEach { (account, accountKind) -> Accounts.insert { it[name] = account; it[kind] = accountKind.name } }
+        }
+        // Accounts seeded before they had a kind get it by their seeded name.
+        seededAccounts.forEach { (account, accountKind) ->
+            Accounts.update({ (Accounts.name eq account) and Accounts.kind.isNull() }) { it[kind] = accountKind.name }
         }
     }
     return db

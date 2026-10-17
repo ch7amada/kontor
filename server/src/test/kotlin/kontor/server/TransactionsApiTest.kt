@@ -8,6 +8,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import kontor.shared.AccountDto
+import kontor.shared.AccountKind
+import kontor.shared.OverviewDto
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.Direction
 import kontor.shared.Origin
@@ -34,6 +36,13 @@ class TransactionsApiTest {
     @Test
     fun accountsGiroAndBargeldExistOnFirstStart() = kontorTest {
         assertEquals(listOf("Giro", "Bargeld"), accounts().map { it.name })
+    }
+
+    @Test
+    fun accountsCarryAStableKindAlsoInTheOverview() = kontorTest {
+        assertEquals(listOf(AccountKind.GIRO, AccountKind.CASH), accounts().map { it.kind })
+        val balances = client.get("/api/overview").body<OverviewDto>().balances
+        assertEquals(listOf(AccountKind.GIRO, AccountKind.CASH), balances.map { it.kind })
     }
 
     @Test

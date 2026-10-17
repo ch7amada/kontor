@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import kontor.shared.AccountKind
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.Destination
 import kontor.shared.Direction
@@ -145,7 +146,7 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
 
 @Composable
 private fun KontostandCard(overview: OverviewDto) {
-    val giro = overview.balances.firstOrNull { it.name == "Giro" }
+    val giro = overview.balances.firstOrNull { it.kind == AccountKind.GIRO }
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Kontostand Giro", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

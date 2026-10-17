@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
+import kontor.shared.AccountKind
 import kontor.shared.CategoryDto
 import kontor.shared.DataState
 import kontor.shared.Destination
@@ -358,7 +359,7 @@ private fun ImportRuleDialog(
     val scope = rememberCoroutineScope()
     var type by remember { mutableStateOf(initial?.selectorType ?: SelectorType.LABEL) }
     var selector by remember { mutableStateOf(initial?.selector ?: "") }
-    var accountId by remember { mutableStateOf(initial?.accountId ?: accounts.firstOrNull { it.name == "Giro" }?.id ?: accounts.first().id) }
+    var accountId by remember { mutableStateOf(initial?.accountId ?: accounts.firstOrNull { it.kind == AccountKind.GIRO }?.id ?: accounts.first().id) }
     var startDate by remember {
         mutableStateOf(formatGermanDate(initial?.startDate ?: Clock.System.todayIn(TimeZone.currentSystemDefault())))
     }

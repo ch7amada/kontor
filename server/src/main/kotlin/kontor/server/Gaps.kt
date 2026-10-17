@@ -209,7 +209,7 @@ internal fun Route.gapRoutes(db: Database, clock: Clock) {
             transaction(db) {
                 val balances = Accounts.selectAll().orderBy(Accounts.id).map { account ->
                     val latest = sequence(account[Accounts.id]).lastOrNull()
-                    AccountBalanceDto(account[Accounts.id], account[Accounts.name], latest?.balance, latest?.date)
+                    AccountBalanceDto(account[Accounts.id], account[Accounts.name], latest?.balance, latest?.date, account.accountKind())
                 }
                 OverviewDto(balances = balances, openGaps = gaps(GapState.OPEN), spending = spendingFor(month, current))
             },

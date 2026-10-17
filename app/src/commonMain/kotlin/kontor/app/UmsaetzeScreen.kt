@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
+import kontor.shared.AccountKind
 import kontor.shared.CategoryDto
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.DataState
@@ -122,7 +123,7 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
 
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val days = remember(transactions) { groupByDay(transactions) }
-    val bargeld = accounts.firstOrNull { it.name == "Bargeld" }
+    val bargeld = accounts.firstOrNull { it.kind == AccountKind.CASH }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(

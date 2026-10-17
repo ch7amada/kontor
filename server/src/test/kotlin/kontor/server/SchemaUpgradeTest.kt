@@ -8,6 +8,7 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kontor.shared.AccountDto
+import kontor.shared.AccountKind
 import kontor.shared.CategoryDto
 import kontor.shared.GapDto
 import kontor.shared.ImportRuleRequest
@@ -47,7 +48,10 @@ class SchemaUpgradeTest {
                 // Categories arrive with the upgrade: seeded defaults, and the old Transaction is uncategorized.
                 assertEquals(9, client.get("/api/categories").body<List<CategoryDto>>().size)
                 assertEquals(null, client.get("/api/transactions").body<List<TransactionDto>>().single().categoryId)
-                val giro = client.get("/api/accounts").body<List<AccountDto>>().single { it.name == "Giro" }
+                // The seeded Accounts of the old layout get their kind.
+                val accounts = client.get("/api/accounts").body<List<AccountDto>>()
+                assertEquals(listOf("Giro" to AccountKind.GIRO, "Bargeld" to AccountKind.CASH), accounts.map { it.name to it.kind })
+                val giro = accounts.single { it.kind == AccountKind.GIRO }
                 client.post("/api/import-rules") {
                     contentType(ContentType.Application.Json)
                     setBody(ImportRuleRequest(SelectorType.LABEL, "Sparkasse", giro.id, LocalDate(2026, 3, 1)))
