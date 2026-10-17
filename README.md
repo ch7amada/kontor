@@ -113,3 +113,14 @@ either way. `GET /api/gaps[?state=OPEN|FILLED|ACKNOWLEDGED]` lists them; `GET /a
 - Transactions are grouped by Category; those without one form the bucket "Ohne Kategorie". A Transaction with a suggested Category is counted in that Category (the suggestion is its `categoryId`).
 - A group's net spending is outgoing minus incoming (Erstattungen) in that group. A group that nets to zero or below (refunds exceed spending, or a pure income Category such as Einkommen) is not spending: it is left out of the chart and counts as 0. A surplus refund never reduces another Category.
 - `totalCents` is the sum of the groups that remain, so the chart always adds up to the shown total. It is not "all outgoing minus all incoming": a refund only offsets spending in its own Category, and income never offsets anything. Groups are sorted by amount, then name.
+
+## Prüfen (Review)
+
+Emails Kontor cannot read wait in Prüfen with their original text (`GET /api/review/emails`). The owner
+either enters their Transactions by hand on a chosen Account (`POST /api/review/emails/{id}/transactions`,
+body `{accountId, transactions: [{date, amountCents, direction, merchant, note?}]}`) or marks the email
+"Kein Umsatz" (`POST /api/review/emails/{id}/dismiss`). Either way it is handled for good: handled emails
+stay recorded, so later Pulls never import them again, and handling one twice answers 409.
+Transactions entered this way are plain manual Transactions (`origin: MANUAL`, fully editable) that also
+carry the email's id (`emailId`); no Balance is recorded for them. The number of waiting emails is
+`mailbox.reviewCount` in `GET /api/status`, which is what the Prüfen badge shows.

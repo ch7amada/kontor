@@ -40,6 +40,8 @@ data class TransactionDto(
     val createdAt: Instant,
     /** Null while uncategorized. */
     val categoryId: Long? = null,
+    /** The Transaction Email this Transaction came from or was entered for (Review); null for plain manual Transactions. */
+    val emailId: Long? = null,
 )
 
 @Serializable

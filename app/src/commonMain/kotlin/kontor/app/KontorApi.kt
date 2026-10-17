@@ -22,6 +22,8 @@ import kontor.shared.ImportRuleDto
 import kontor.shared.ImportRuleRequest
 import kontor.shared.OverviewDto
 import kontor.shared.PullResultDto
+import kontor.shared.ResolveEmailRequest
+import kontor.shared.ReviewEmailDto
 import kontor.shared.StatusDto
 import kontor.shared.TransactionDto
 import kontor.shared.UpdateTransactionRequest
@@ -94,6 +96,18 @@ class KontorApi(baseUrl: String) {
 
     suspend fun deleteImportRule(id: Long) {
         client.delete("api/import-rules/$id")
+    }
+
+    suspend fun reviewEmails(): List<ReviewEmailDto> = client.get("api/review/emails").body()
+
+    suspend fun resolveEmail(id: Long, request: ResolveEmailRequest): List<TransactionDto> =
+        client.post("api/review/emails/$id/transactions") {
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }.body()
+
+    suspend fun dismissEmail(id: Long) {
+        client.post("api/review/emails/$id/dismiss")
     }
 
     /** Pull now ("Jetzt abrufen"). */

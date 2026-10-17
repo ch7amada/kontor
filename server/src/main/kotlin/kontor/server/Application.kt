@@ -63,12 +63,13 @@ fun Application.kontorModule(
                 call.respond(
                     StatusDto(
                         backup = backupJob?.status ?: BackupStatusDto(),
-                        mailbox = pulls?.status() ?: MailboxStatusDto(),
+                        mailbox = pulls?.status() ?: MailboxStatusDto(reviewCount = reviewCount(db)),
                         mailboxConnection = pulls?.connection(),
                     ),
                 )
             }
             importRuleRoutes(db)
+            reviewRoutes(db, clock)
             categoryRoutes(db)
             gapRoutes(db, clock)
             post("/pull") {
@@ -140,7 +141,7 @@ fun Application.kontorModule(
 internal suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String) =
     respond(status, ApiError(message))
 
-private fun ResultRow.toDto(): TransactionDto {
+internal fun ResultRow.toDto(): TransactionDto {
     val cents = this[Transactions.amountCents]
     return TransactionDto(
         id = this[Transactions.id],
@@ -153,5 +154,6 @@ private fun ResultRow.toDto(): TransactionDto {
         origin = Origin.valueOf(this[Transactions.origin]),
         createdAt = Instant.parse(this[Transactions.createdAt]),
         categoryId = this[Transactions.categoryId],
+        emailId = this[Transactions.emailId],
     )
 }
