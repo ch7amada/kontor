@@ -1,6 +1,7 @@
 package kontor.server
 
 import io.ktor.server.application.Application
+import kontor.shared.MailboxConnectionDto
 import kontor.shared.MailboxStatusDto
 import kontor.shared.PullResultDto
 import kotlinx.coroutines.CancellationException
@@ -22,6 +23,7 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.slf4j.LoggerFactory
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /** The zone in which "the day an email arrived" is decided. */
@@ -48,6 +50,26 @@ class PullService(
 
     @Volatile
     private var lastError: String? = null
+
+    @Volatile
+    private var lastConnectionCheck: Pair<Instant, MailboxConnectionDto>? = null
+
+    /** Whether the Mailbox works right now. Checked at most every 30 seconds; in between the last result stands. */
+    suspend fun connection(): MailboxConnectionDto {
+        val now = clock.now()
+        lastConnectionCheck?.let { (at, result) -> if (now - at < 30.seconds) return result }
+        val result = withContext(Dispatchers.IO) {
+            try {
+                mailbox.checkConnection()
+                MailboxConnectionDto(ok = true)
+            } catch (e: Exception) {
+                log.warn("Mailbox connection check failed", e)
+                MailboxConnectionDto(ok = false, error = "Postfach nicht erreichbar: ${e.message ?: e::class.simpleName}")
+            }
+        }
+        lastConnectionCheck = now to result
+        return result
+    }
 
     suspend fun pull(): PullResultDto = singleFlight.withLock {
         withContext(Dispatchers.IO) { runPull() }
@@ -93,7 +115,7 @@ class PullService(
                 for (message in messages.sortedBy { it.receivedAt }) {
                     if (arrivedOn(message) < rule.startDate) continue
                     if (!message.dkimPass(bankDomain)) {
-                        if (skipped.add(message.messageId)) log.warn("Skipping {}: no DKIM pass for {}", message.messageId, bankDomain)
+                        if (skipped.add(message.messageId)) log.warn("Skipping {}: no DKIM pass for {} (DKIM passed for: {})", message.messageId, bankDomain, message.dkimPassDomains.ifEmpty { "no domain" })
                         continue
                     }
                     if (isRecorded(message.messageId)) continue

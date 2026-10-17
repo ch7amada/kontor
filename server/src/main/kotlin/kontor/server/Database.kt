@@ -3,6 +3,7 @@ package kontor.server
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
+import org.jetbrains.exposed.v1.jdbc.exists
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
@@ -33,7 +34,23 @@ object Transactions : Table("transaction_") {
 
     /** The Transaction Email this was extracted from; null for manual Transactions. */
     val emailId = long("email_id").references(ProcessedEmails.id).nullable()
+
+    /** Null while uncategorized. */
+    val categoryId = long("category_id").references(Categories.id).nullable()
     override val primaryKey = PrimaryKey(id)
+}
+
+object Categories : Table("category") {
+    val id = long("id").autoIncrement()
+    val name = text("name").uniqueIndex()
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** The Category the owner last gave a Merchant, keyed on the exact Merchant string. */
+object MerchantCategories : Table("merchant_category") {
+    val merchant = text("merchant")
+    val categoryId = long("category_id").references(Categories.id)
+    override val primaryKey = PrimaryKey(merchant)
 }
 
 /** States of a [ProcessedEmails] row. */
@@ -73,6 +90,31 @@ object BalanceSnapshots : Table("balance_snapshot") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/** A Gap the Gap check found: bookings that never arrived as emails. One per revealing email. */
+object Gaps : Table("gap") {
+    val id = long("id").autoIncrement()
+    val accountId = long("account_id").references(Accounts.id)
+
+    /** ISO-8601 local dates: the previous Balance's date and the revealing email's date. */
+    val fromDate = text("from_date")
+    val toDate = text("to_date")
+
+    /** Signed euro cents: the new Balance minus (previous Balance + the email's Transactions). */
+    val missingCents = long("missing_cents")
+
+    /** A [kontor.shared.GapState] name. */
+    val state = text("state")
+
+    /** The Transaction Email whose Balance did not add up. */
+    val emailId = long("email_id").references(ProcessedEmails.id).uniqueIndex()
+    val createdAt = text("created_at")
+
+    /** ISO-8601 instant it was filled or acknowledged. */
+    val resolvedAt = text("resolved_at").nullable()
+    val fillingTransactionId = long("filling_transaction_id").references(Transactions.id).nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
 object ImportRules : Table("import_rule") {
     val id = long("id").autoIncrement()
 
@@ -87,14 +129,22 @@ object ImportRules : Table("import_rule") {
 }
 
 private val seededAccounts = listOf("Giro", "Bargeld")
+private val seededCategories =
+    listOf("Lebensmittel", "Restaurant", "Transport", "Shopping", "Abos", "Wohnen", "Gesundheit", "Einkommen", "Sonstiges")
 
 /** Opens (creating if needed) the SQLite database at [path] and seeds the Accounts Giro and Bargeld. */
 fun openDatabase(path: String): Database {
     val db = Database.connect("jdbc:sqlite:$path?journal_mode=WAL&busy_timeout=5000&foreign_keys=on", "org.sqlite.JDBC")
     transaction(db) {
+        // The defaults are seeded when the Category table is created, so a database from before Categories gets
+        // them once, and an owner who deleted them all does not get them back on restart.
+        val firstCategories = !Categories.exists()
         // Adds only new tables and nullable columns, which is all a Kontor release may do until there is a real migration tool.
         @Suppress("DEPRECATION")
-        SchemaUtils.createMissingTablesAndColumns(Accounts, ProcessedEmails, Transactions, ImportRules, BalanceSnapshots)
+        SchemaUtils.createMissingTablesAndColumns(
+            Accounts, ProcessedEmails, Transactions, ImportRules, BalanceSnapshots, Gaps, Categories, MerchantCategories,
+        )
+        if (firstCategories) seededCategories.forEach { category -> Categories.insert { it[name] = category } }
         if (Accounts.selectAll().empty()) {
             seededAccounts.forEach { account -> Accounts.insert { it[name] = account } }
         }

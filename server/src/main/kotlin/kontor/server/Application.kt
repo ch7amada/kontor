@@ -12,6 +12,7 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kontor.shared.AccountDto
@@ -23,6 +24,7 @@ import kontor.shared.CreateTransactionRequest
 import kontor.shared.Direction
 import kontor.shared.Origin
 import kontor.shared.TransactionDto
+import kontor.shared.UpdateTransactionRequest
 import kotlinx.datetime.LocalDate
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
@@ -30,6 +32,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -57,10 +60,18 @@ fun Application.kontorModule(
     routing {
         route("/api") {
             get("/status") {
-                call.respond(StatusDto(backup = backupJob?.status ?: BackupStatusDto(), mailbox = pulls?.status() ?: MailboxStatusDto(reviewCount = reviewCount(db))))
+                call.respond(
+                    StatusDto(
+                        backup = backupJob?.status ?: BackupStatusDto(),
+                        mailbox = pulls?.status() ?: MailboxStatusDto(reviewCount = reviewCount(db)),
+                        mailboxConnection = pulls?.connection(),
+                    ),
+                )
             }
             importRuleRoutes(db)
             reviewRoutes(db, clock)
+            categoryRoutes(db)
+            gapRoutes(db, clock)
             post("/pull") {
                 if (pulls == null) return@post call.respondError(HttpStatusCode.ServiceUnavailable, "Kein Postfach konfiguriert")
                 call.respond(pulls.pull())
@@ -76,6 +87,28 @@ fun Application.kontorModule(
                             .map { it.toDto() }
                     },
                 )
+            }
+            put("/transactions/{id}") {
+                val id = call.parameters["id"]?.toLongOrNull() ?: return@put call.respondError(HttpStatusCode.NotFound, "Umsatz nicht gefunden")
+                val request = call.receive<UpdateTransactionRequest>()
+                val outcome = transaction(db) {
+                    val current = Transactions.selectAll().where { Transactions.id eq id }.singleOrNull()
+                        ?: return@transaction HttpStatusCode.NotFound to "Umsatz nicht gefunden"
+                    if (request.categoryId != null && !categoryExists(request.categoryId!!)) {
+                        return@transaction HttpStatusCode.NotFound to "Kategorie nicht gefunden"
+                    }
+                    Transactions.update({ Transactions.id eq id }) {
+                        it[categoryId] = request.categoryId
+                        it[note] = request.note?.trim()?.takeIf { n -> n.isNotEmpty() }
+                    }
+                    // Only a changed Category teaches the Merchant Category; a note-only save must not undo a later choice.
+                    if (request.categoryId != null && request.categoryId != current[Transactions.categoryId]) {
+                        rememberMerchantCategory(current[Transactions.merchant], request.categoryId!!)
+                    }
+                    HttpStatusCode.OK to Transactions.selectAll().where { Transactions.id eq id }.single().toDto()
+                }
+                val (status, body) = outcome
+                if (status == HttpStatusCode.OK) call.respond(body as TransactionDto) else call.respondError(status, body as String)
             }
             post("/transactions") {
                 val request = call.receive<CreateTransactionRequest>()
@@ -93,6 +126,7 @@ fun Application.kontorModule(
                         it[origin] = Origin.MANUAL.name
                         it[createdAt] = clock.now().toString()
                     }[Transactions.id]
+                    fillGapFor(request.accountId, signed, id, clock.now())
                     Transactions.selectAll().where { Transactions.id eq id }.single().toDto()
                 }
                 if (created == null) call.respondError(HttpStatusCode.NotFound, "Konto nicht gefunden")
@@ -119,6 +153,7 @@ internal fun ResultRow.toDto(): TransactionDto {
         note = this[Transactions.note],
         origin = Origin.valueOf(this[Transactions.origin]),
         createdAt = Instant.parse(this[Transactions.createdAt]),
+        categoryId = this[Transactions.categoryId],
         emailId = this[Transactions.emailId],
     )
 }

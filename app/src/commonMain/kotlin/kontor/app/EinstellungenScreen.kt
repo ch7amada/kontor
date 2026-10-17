@@ -38,9 +38,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
+import kontor.shared.CategoryDto
 import kontor.shared.Destination
 import kontor.shared.ImportRuleDto
 import kontor.shared.ImportRuleRequest
+import kontor.shared.MailboxConnectionDto
 import kontor.shared.MailboxStatusDto
 import kontor.shared.PullResultDto
 import kontor.shared.SelectorType
@@ -67,18 +69,25 @@ fun EinstellungenScreen(api: KontorApi) {
     var accounts by remember { mutableStateOf<List<AccountDto>>(emptyList()) }
     var rules by remember { mutableStateOf<List<ImportRuleDto>>(emptyList()) }
     var status by remember { mutableStateOf<MailboxStatusDto?>(null) }
+    var connection by remember { mutableStateOf<MailboxConnectionDto?>(null) }
     var loadError by remember { mutableStateOf(false) }
     var pulling by remember { mutableStateOf(false) }
     var pullMessage by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ImportRuleDto?>(null) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ImportRuleDto?>(null) }
+    var categories by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    var categoryDialog by remember { mutableStateOf<CategoryDialogState?>(null) }
+    var deletingCategory by remember { mutableStateOf<CategoryDto?>(null) }
 
     suspend fun load() {
         try {
             accounts = api.accounts()
             rules = api.importRules()
-            status = api.status().mailbox
+            categories = api.categories()
+            val server = api.status()
+            status = server.mailbox
+            connection = server.mailboxConnection
             loadError = false
         } catch (e: Exception) {
             loadError = true
@@ -116,7 +125,7 @@ fun EinstellungenScreen(api: KontorApi) {
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (loadError) Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
-                        status?.let { StatusLines(it) }
+                        status?.let { StatusLines(it, connection) }
                         pullMessage?.let { Text(it) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = ::pullNow, enabled = !pulling && status?.configured == true) {
@@ -149,6 +158,25 @@ fun EinstellungenScreen(api: KontorApi) {
             item {
                 Button(onClick = { adding = true }, enabled = accounts.isNotEmpty()) { Text("Importregel hinzufügen") }
             }
+            item { SectionTitle("Kategorien") }
+            if (categories.isEmpty() && !loadError) {
+                item { Text("Noch keine Kategorien.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(categories, key = { "category-${it.id}" }) { category ->
+                ListItem(
+                    headlineContent = { Text(category.name) },
+                    trailingContent = {
+                        Row {
+                            TextButton(onClick = { categoryDialog = CategoryDialogState.Rename(category) }) { Text("Umbenennen") }
+                            TextButton(onClick = { deletingCategory = category }) { Text("Löschen") }
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+            item {
+                Button(onClick = { categoryDialog = CategoryDialogState.Add }) { Text("Kategorie hinzufügen") }
+            }
         }
     }
 
@@ -163,6 +191,43 @@ fun EinstellungenScreen(api: KontorApi) {
                 adding = false
                 editing = null
             },
+        )
+    }
+    categoryDialog?.let { state ->
+        CategoryNameDialog(
+            initial = (state as? CategoryDialogState.Rename)?.category?.name ?: "",
+            title = if (state is CategoryDialogState.Rename) "Kategorie umbenennen" else "Neue Kategorie",
+            existing = categories.filter { it.id != (state as? CategoryDialogState.Rename)?.category?.id }.map { it.name },
+            onDismiss = { categoryDialog = null },
+            onSave = { name ->
+                when (state) {
+                    is CategoryDialogState.Rename -> api.renameCategory(state.category.id, name)
+                    CategoryDialogState.Add -> api.createCategory(name)
+                }
+                load()
+                categoryDialog = null
+            },
+        )
+    }
+    deletingCategory?.let { category ->
+        AlertDialog(
+            onDismissRequest = { deletingCategory = null },
+            title = { Text("Kategorie „${category.name}“ löschen?") },
+            text = { Text("Zugeordnete Umsätze bleiben erhalten und sind danach ohne Kategorie.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            api.deleteCategory(category.id)
+                        } catch (e: Exception) {
+                            // The reload below shows whether it still exists.
+                        }
+                        load()
+                        deletingCategory = null
+                    }
+                }) { Text("Löschen") }
+            },
+            dismissButton = { TextButton(onClick = { deletingCategory = null }) { Text("Abbrechen") } },
         )
     }
     deleting?.let { rule ->
@@ -188,16 +253,68 @@ fun EinstellungenScreen(api: KontorApi) {
     }
 }
 
+private sealed interface CategoryDialogState {
+    data object Add : CategoryDialogState
+    data class Rename(val category: CategoryDto) : CategoryDialogState
+}
+
+@Composable
+private fun CategoryNameDialog(
+    initial: String,
+    title: String,
+    existing: List<String>,
+    onDismiss: () -> Unit,
+    onSave: suspend (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        val trimmed = name.trim()
+        error = when {
+            trimmed.isEmpty() -> "Name fehlt."
+            existing.any { it.equals(trimmed, ignoreCase = true) } -> "Diese Kategorie gibt es schon."
+            else -> null
+        }
+        if (error != null) return
+        scope.launch {
+            try {
+                onSave(trimmed)
+            } catch (e: Exception) {
+                error = "Speichern fehlgeschlagen. Server erreichbar?"
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = { TextButton(onClick = ::submit) { Text("Speichern") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
 @Composable
 private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
 }
 
 @Composable
-private fun StatusLines(status: MailboxStatusDto) {
+private fun StatusLines(status: MailboxStatusDto, connection: MailboxConnectionDto?) {
     if (!status.configured) {
         Text("Kein Postfach konfiguriert. Zugangsdaten gehören in die Server-Konfiguration.")
         return
+    }
+    connection?.let {
+        if (it.ok) Text("Verbindung: in Ordnung")
+        else Text("Verbindung: Fehler. ${it.error.orEmpty()}", color = MaterialTheme.colorScheme.error)
     }
     Text(status.lastPullAt?.let { "Letzter Abruf: ${formatMoment(it)}" } ?: "Noch kein Abruf.")
     status.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
