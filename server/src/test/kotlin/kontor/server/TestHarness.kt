@@ -1,0 +1,41 @@
+package kontor.server
+
+import io.ktor.client.HttpClient
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.testing.testApplication
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/** A clock the test moves by hand. */
+class TestClock(var now: Instant) : Clock {
+    override fun now(): Instant = now
+}
+
+class TestKontor(val client: HttpClient, val clock: TestClock)
+
+/** Runs the real Ktor application in-process on [dbFile], with a controllable clock. */
+fun runServer(
+    dbFile: Path,
+    clock: TestClock = TestClock(Instant.parse("2026-03-14T09:30:00Z")),
+    block: suspend TestKontor.() -> Unit,
+) = testApplication {
+    application { kontorModule(openDatabase(dbFile.toString()), clock) }
+    val client = createClient { install(ContentNegotiation) { json() } }
+    TestKontor(client, clock).block()
+}
+
+/** [runServer] on a fresh temporary SQLite database. */
+fun kontorTest(
+    clock: TestClock = TestClock(Instant.parse("2026-03-14T09:30:00Z")),
+    block: suspend TestKontor.() -> Unit,
+) {
+    val dbFile = Files.createTempFile("kontor-test", ".db")
+    try {
+        runServer(dbFile, clock, block)
+    } finally {
+        Files.deleteIfExists(dbFile)
+    }
+}

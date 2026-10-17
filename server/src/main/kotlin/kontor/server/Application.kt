@@ -1,0 +1,98 @@
+package kontor.server
+
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.http.content.staticResources
+import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
+import io.ktor.server.routing.routing
+import kontor.shared.AccountDto
+import kontor.shared.ApiError
+import kontor.shared.CreateTransactionRequest
+import kontor.shared.Direction
+import kontor.shared.Origin
+import kontor.shared.TransactionDto
+import kotlinx.datetime.LocalDate
+import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.jdbc.Database
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+fun Application.kontorModule(db: Database, clock: Clock = Clock.System) {
+    install(ContentNegotiation) { json() }
+    install(StatusPages) {
+        exception<BadRequestException> { call, _ ->
+            call.respond(HttpStatusCode.BadRequest, ApiError("Ungültige Anfrage"))
+        }
+    }
+    routing {
+        route("/api") {
+            get("/accounts") {
+                call.respond(transaction(db) { Accounts.selectAll().orderBy(Accounts.id).map { AccountDto(it[Accounts.id], it[Accounts.name]) } })
+            }
+            get("/transactions") {
+                call.respond(
+                    transaction(db) {
+                        Transactions.selectAll()
+                            .orderBy(Transactions.date to SortOrder.DESC, Transactions.id to SortOrder.DESC)
+                            .map { it.toDto() }
+                    },
+                )
+            }
+            post("/transactions") {
+                val request = call.receive<CreateTransactionRequest>()
+                if (request.amountCents <= 0) return@post call.respondError(HttpStatusCode.BadRequest, "Der Betrag muss größer als 0 sein")
+                if (request.merchant.isBlank()) return@post call.respondError(HttpStatusCode.BadRequest, "Händler fehlt")
+                val created = transaction(db) {
+                    if (Accounts.selectAll().where { Accounts.id eq request.accountId }.empty()) return@transaction null
+                    val signed = if (request.direction == Direction.OUT) -request.amountCents else request.amountCents
+                    val id = Transactions.insert {
+                        it[accountId] = request.accountId
+                        it[date] = request.date.toString()
+                        it[amountCents] = signed
+                        it[merchant] = request.merchant.trim()
+                        it[note] = request.note?.takeIf { n -> n.isNotBlank() }
+                        it[origin] = Origin.MANUAL.name
+                        it[createdAt] = clock.now().toString()
+                    }[Transactions.id]
+                    Transactions.selectAll().where { Transactions.id eq id }.single().toDto()
+                }
+                if (created == null) call.respondError(HttpStatusCode.NotFound, "Konto nicht gefunden")
+                else call.respond(HttpStatusCode.Created, created)
+            }
+        }
+        // The wasm web app; only on the classpath when the server is built with -PbundleWeb.
+        staticResources("/", "web")
+    }
+}
+
+private suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String) =
+    respond(status, ApiError(message))
+
+private fun ResultRow.toDto(): TransactionDto {
+    val cents = this[Transactions.amountCents]
+    return TransactionDto(
+        id = this[Transactions.id],
+        accountId = this[Transactions.accountId],
+        date = LocalDate.parse(this[Transactions.date]),
+        amountCents = cents,
+        direction = if (cents < 0) Direction.OUT else Direction.IN,
+        merchant = this[Transactions.merchant],
+        note = this[Transactions.note],
+        origin = Origin.valueOf(this[Transactions.origin]),
+        createdAt = Instant.parse(this[Transactions.createdAt]),
+    )
+}

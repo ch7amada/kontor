@@ -1,1 +1,11 @@
 samples/
+
+# Gradle / Kotlin / Android
+.gradle/
+build/
+.kotlin/
+local.properties
+*.db
+*.db-wal
+*.db-shm
+.env
