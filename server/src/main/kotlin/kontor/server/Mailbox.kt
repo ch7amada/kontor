@@ -38,4 +38,7 @@ interface Mailbox {
 
     /** Adds [label]; removes none of the message's labels. */
     fun addLabel(message: MailboxMessage, label: String)
+
+    /** Succeeds if the Mailbox can be reached and the credentials work; otherwise throws with a message safe to show. */
+    fun checkConnection() {}
 }

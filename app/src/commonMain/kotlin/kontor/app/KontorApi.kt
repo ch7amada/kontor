@@ -16,8 +16,10 @@ import kontor.shared.AccountDto
 import kontor.shared.CategoryDto
 import kontor.shared.CategoryRequest
 import kontor.shared.CreateTransactionRequest
+import kontor.shared.GapDto
 import kontor.shared.ImportRuleDto
 import kontor.shared.ImportRuleRequest
+import kontor.shared.OverviewDto
 import kontor.shared.PullResultDto
 import kontor.shared.StatusDto
 import kontor.shared.TransactionDto
@@ -64,6 +66,11 @@ class KontorApi(baseUrl: String) {
     suspend fun deleteCategory(id: Long) {
         client.delete("api/categories/$id")
     }
+
+    suspend fun overview(): OverviewDto = client.get("api/overview").body()
+
+    /** Marks a Lücke "zur Kenntnis genommen". */
+    suspend fun acknowledgeGap(id: Long): GapDto = client.post("api/gaps/$id/acknowledge").body()
 
     suspend fun status(): StatusDto = client.get("api/status").body()
 

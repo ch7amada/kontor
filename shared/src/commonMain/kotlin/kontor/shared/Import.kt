@@ -52,3 +52,11 @@ data class MailboxStatusDto(
     /** Emails in Review (ProcessedEmail state in-review). */
     val reviewCount: Int = 0,
 )
+
+/** Whether the Postfach can be reached right now with the configured credentials (`GET /api/status`, `mailboxConnection`). */
+@Serializable
+data class MailboxConnectionDto(
+    val ok: Boolean,
+    /** Why not, in German; never contains credentials. */
+    val error: String? = null,
+)

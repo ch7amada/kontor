@@ -7,6 +7,13 @@ services:
       # Inside the container the server listens on all interfaces; what is reachable from
       # outside is decided only by the port mapping below (ADR-0001).
       KONTOR_HOST: 0.0.0.0
+      # The Gmail Mailbox (ADR-0002); both come from .env and are never shown by the API.
+      # Leave them empty to run without a Mailbox (Pulls then answer 503).
+      KONTOR_MAILBOX_USER: ${KONTOR_MAILBOX_USER:-}
+      KONTOR_MAILBOX_PASSWORD: ${KONTOR_MAILBOX_PASSWORD:-}
+      # Only for a provider other than Gmail (default imap.gmail.com, port 993, TLS):
+      KONTOR_MAILBOX_HOST: ${KONTOR_MAILBOX_HOST:-}
+      KONTOR_MAILBOX_PORT: ${KONTOR_MAILBOX_PORT:-}
     ports:
       # Bound to the Tailscale address only, never to 0.0.0.0. Set KONTOR_BIND_ADDR in .env.
       - "${KONTOR_BIND_ADDR:?set KONTOR_BIND_ADDR in .env to the Tailscale IP, e.g. 100.64.0.1}:8080:8080"

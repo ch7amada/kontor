@@ -42,6 +42,7 @@ import kontor.shared.CategoryDto
 import kontor.shared.Destination
 import kontor.shared.ImportRuleDto
 import kontor.shared.ImportRuleRequest
+import kontor.shared.MailboxConnectionDto
 import kontor.shared.MailboxStatusDto
 import kontor.shared.PullResultDto
 import kontor.shared.SelectorType
@@ -68,6 +69,7 @@ fun EinstellungenScreen(api: KontorApi) {
     var accounts by remember { mutableStateOf<List<AccountDto>>(emptyList()) }
     var rules by remember { mutableStateOf<List<ImportRuleDto>>(emptyList()) }
     var status by remember { mutableStateOf<MailboxStatusDto?>(null) }
+    var connection by remember { mutableStateOf<MailboxConnectionDto?>(null) }
     var loadError by remember { mutableStateOf(false) }
     var pulling by remember { mutableStateOf(false) }
     var pullMessage by remember { mutableStateOf<String?>(null) }
@@ -83,7 +85,9 @@ fun EinstellungenScreen(api: KontorApi) {
             accounts = api.accounts()
             rules = api.importRules()
             categories = api.categories()
-            status = api.status().mailbox
+            val server = api.status()
+            status = server.mailbox
+            connection = server.mailboxConnection
             loadError = false
         } catch (e: Exception) {
             loadError = true
@@ -121,7 +125,7 @@ fun EinstellungenScreen(api: KontorApi) {
                 ElevatedCard(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (loadError) Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
-                        status?.let { StatusLines(it) }
+                        status?.let { StatusLines(it, connection) }
                         pullMessage?.let { Text(it) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = ::pullNow, enabled = !pulling && status?.configured == true) {
@@ -303,10 +307,14 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun StatusLines(status: MailboxStatusDto) {
+private fun StatusLines(status: MailboxStatusDto, connection: MailboxConnectionDto?) {
     if (!status.configured) {
         Text("Kein Postfach konfiguriert. Zugangsdaten gehören in die Server-Konfiguration.")
         return
+    }
+    connection?.let {
+        if (it.ok) Text("Verbindung: in Ordnung")
+        else Text("Verbindung: Fehler. ${it.error.orEmpty()}", color = MaterialTheme.colorScheme.error)
     }
     Text(status.lastPullAt?.let { "Letzter Abruf: ${formatMoment(it)}" } ?: "Noch kein Abruf.")
     status.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
