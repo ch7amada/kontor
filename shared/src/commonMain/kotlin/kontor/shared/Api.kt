@@ -53,4 +53,9 @@ data class BackupStatusDto(
 
 /** `GET /api/status`: server health. Backup and Mailbox sections. */
 @Serializable
-data class StatusDto(val backup: BackupStatusDto, val mailbox: MailboxStatusDto = MailboxStatusDto())
+data class StatusDto(
+    val backup: BackupStatusDto,
+    val mailbox: MailboxStatusDto = MailboxStatusDto(),
+    /** A live check of the Mailbox connection; null while no Mailbox is configured. */
+    val mailboxConnection: MailboxConnectionDto? = null,
+)
