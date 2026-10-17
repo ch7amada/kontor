@@ -92,7 +92,9 @@ private val seededAccounts = listOf("Giro", "Bargeld")
 fun openDatabase(path: String): Database {
     val db = Database.connect("jdbc:sqlite:$path?journal_mode=WAL&busy_timeout=5000&foreign_keys=on", "org.sqlite.JDBC")
     transaction(db) {
-        SchemaUtils.create(Accounts, ProcessedEmails, Transactions, ImportRules, BalanceSnapshots)
+        // Adds only new tables and nullable columns, which is all a Kontor release may do until there is a real migration tool.
+        @Suppress("DEPRECATION")
+        SchemaUtils.createMissingTablesAndColumns(Accounts, ProcessedEmails, Transactions, ImportRules, BalanceSnapshots)
         if (Accounts.selectAll().empty()) {
             seededAccounts.forEach { account -> Accounts.insert { it[name] = account } }
         }
