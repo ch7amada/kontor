@@ -5,6 +5,7 @@ import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.HttpRequestPipeline
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
@@ -36,6 +37,18 @@ class KontorApi(baseUrl: String) {
             requestTimeoutMillis = 15_000
         }
         defaultRequest { url(normalizeServerUrl(baseUrl) + "/") }
+    }.also { client ->
+        // Ktor on wasm reports a failed fetch (server unreachable) as a plain kotlin.Error. Callers catch
+        // Exception, and an Error escaping into a composition kills the whole UI, so make it an Exception.
+        client.requestPipeline.intercept(HttpRequestPipeline.Before) {
+            try {
+                proceed()
+            } catch (e: Exception) {
+                throw e
+            } catch (e: Throwable) {
+                throw ServerUnreachableException(e)
+            }
+        }
     }
 
     /** Raw JSON of a GET; the offline read cache stores and decodes it (see [DataLayer]). */
@@ -80,6 +93,9 @@ class KontorApi(baseUrl: String) {
     /** Pull now ("Jetzt abrufen"). */
     suspend fun pull(): PullResultDto = client.post("api/pull").body()
 }
+
+/** The request never got an answer from the server (offline, timeout, refused). */
+class ServerUnreachableException(cause: Throwable) : Exception(cause.message, cause)
 
 /** `100.64.0.1:8080` becomes `http://100.64.0.1:8080`; a trailing slash is dropped. */
 fun normalizeServerUrl(input: String): String {
