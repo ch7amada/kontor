@@ -27,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +38,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
 import kontor.shared.CategoryDto
+import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.ImportRuleDto
 import kontor.shared.ImportRuleRequest
@@ -46,12 +46,15 @@ import kontor.shared.MailboxConnectionDto
 import kontor.shared.MailboxStatusDto
 import kontor.shared.PullResultDto
 import kontor.shared.SelectorType
+import kontor.shared.StatusDto
 import kontor.shared.formatGermanDate
 import kontor.shared.parseGermanOrIsoDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.datetime.todayIn
+import kotlinx.serialization.builtins.ListSerializer
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -66,45 +69,49 @@ private val SelectorType.label: String
 @Composable
 fun EinstellungenScreen(api: KontorApi) {
     val scope = rememberCoroutineScope()
-    var accounts by remember { mutableStateOf<List<AccountDto>>(emptyList()) }
-    var rules by remember { mutableStateOf<List<ImportRuleDto>>(emptyList()) }
-    var status by remember { mutableStateOf<MailboxStatusDto?>(null) }
-    var connection by remember { mutableStateOf<MailboxConnectionDto?>(null) }
-    var loadError by remember { mutableStateOf(false) }
+    val layer = LocalDataLayer.current
+    val editsEnabled = LocalEditsEnabled.current
+    val accountsResource = rememberResource("api/accounts", ListSerializer(AccountDto.serializer()))
+    val rulesResource = rememberResource("api/import-rules", ListSerializer(ImportRuleDto.serializer()))
+    val categoriesResource = rememberResource("api/categories", ListSerializer(CategoryDto.serializer()))
+    val statusResource = rememberResource("api/status", StatusDto.serializer())
+    val states = listOf(accountsResource.state, rulesResource.state, categoriesResource.state, statusResource.state)
+    val accounts = accountsResource.state.valueOrNull.orEmpty()
+    val rules = rulesResource.state.valueOrNull
+    val categories = categoriesResource.state.valueOrNull
+    val server = statusResource.state.valueOrNull
+    val status = server?.mailbox
+    val connection = server?.mailboxConnection
+    // A read that failed with nothing cached to fall back on.
+    val loadError = states.any { it is DataState.Unavailable }
+    val staleState = states.firstOrNull { it is DataState.Stale }
     var pulling by remember { mutableStateOf(false) }
     var pullMessage by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<ImportRuleDto?>(null) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ImportRuleDto?>(null) }
-    var categories by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
     var categoryDialog by remember { mutableStateOf<CategoryDialogState?>(null) }
     var deletingCategory by remember { mutableStateOf<CategoryDto?>(null) }
 
-    suspend fun load() {
-        try {
-            accounts = api.accounts()
-            rules = api.importRules()
-            categories = api.categories()
-            val server = api.status()
-            status = server.mailbox
-            connection = server.mailboxConnection
-            loadError = false
-        } catch (e: Exception) {
-            loadError = true
-        }
+    suspend fun reload() {
+        accountsResource.refresh()
+        rulesResource.refresh()
+        categoriesResource.refresh()
+        statusResource.refresh()
     }
-    LaunchedEffect(api) { load() }
 
     fun pullNow() {
         pulling = true
         pullMessage = null
         scope.launch {
             pullMessage = try {
-                describe(api.pull())
-            } catch (e: Exception) {
+                describe(layer.call { api.pull() })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 "Abruf nicht möglich. Ist ein Postfach konfiguriert und der Server erreichbar?"
             }
-            load()
+            layer.refreshAll()
             pulling = false
         }
     }
@@ -120,6 +127,7 @@ fun EinstellungenScreen(api: KontorApi) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            staleState?.let { item { OfflineMarker(it) } }
             item { SectionTitle("Postfach") }
             item {
                 ElevatedCard(Modifier.fillMaxWidth()) {
@@ -128,19 +136,19 @@ fun EinstellungenScreen(api: KontorApi) {
                         status?.let { StatusLines(it, connection) }
                         pullMessage?.let { Text(it) }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = ::pullNow, enabled = !pulling && status?.configured == true) {
+                            Button(onClick = ::pullNow, enabled = !pulling && editsEnabled && status?.configured == true) {
                                 Text(if (pulling) "Abruf läuft …" else "Jetzt abrufen")
                             }
-                            if (loadError) OutlinedButton(onClick = { scope.launch { load() } }) { Text("Erneut versuchen") }
+                            if (loadError) OutlinedButton(onClick = { scope.launch { reload() } }) { Text("Erneut versuchen") }
                         }
                     }
                 }
             }
             item { SectionTitle("Importregeln") }
-            if (rules.isEmpty() && !loadError) {
+            if (rules?.isEmpty() == true) {
                 item { Text("Noch keine Importregeln.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            items(rules, key = { it.id }) { rule ->
+            items(rules.orEmpty(), key = { it.id }) { rule ->
                 ListItem(
                     headlineContent = { Text("${rule.selectorType.label}: ${rule.selector}") },
                     supportingContent = {
@@ -148,34 +156,34 @@ fun EinstellungenScreen(api: KontorApi) {
                     },
                     trailingContent = {
                         Row {
-                            TextButton(onClick = { editing = rule }) { Text("Bearbeiten") }
-                            TextButton(onClick = { deleting = rule }) { Text("Löschen") }
+                            TextButton(onClick = { editing = rule }, enabled = editsEnabled) { Text("Bearbeiten") }
+                            TextButton(onClick = { deleting = rule }, enabled = editsEnabled) { Text("Löschen") }
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
             }
             item {
-                Button(onClick = { adding = true }, enabled = accounts.isNotEmpty()) { Text("Importregel hinzufügen") }
+                Button(onClick = { adding = true }, enabled = editsEnabled && accounts.isNotEmpty()) { Text("Importregel hinzufügen") }
             }
             item { SectionTitle("Kategorien") }
-            if (categories.isEmpty() && !loadError) {
+            if (categories?.isEmpty() == true) {
                 item { Text("Noch keine Kategorien.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            items(categories, key = { "category-${it.id}" }) { category ->
+            items(categories.orEmpty(), key = { "category-${it.id}" }) { category ->
                 ListItem(
                     headlineContent = { Text(category.name) },
                     trailingContent = {
                         Row {
-                            TextButton(onClick = { categoryDialog = CategoryDialogState.Rename(category) }) { Text("Umbenennen") }
-                            TextButton(onClick = { deletingCategory = category }) { Text("Löschen") }
+                            TextButton(onClick = { categoryDialog = CategoryDialogState.Rename(category) }, enabled = editsEnabled) { Text("Umbenennen") }
+                            TextButton(onClick = { deletingCategory = category }, enabled = editsEnabled) { Text("Löschen") }
                         }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 )
             }
             item {
-                Button(onClick = { categoryDialog = CategoryDialogState.Add }) { Text("Kategorie hinzufügen") }
+                Button(onClick = { categoryDialog = CategoryDialogState.Add }, enabled = editsEnabled) { Text("Kategorie hinzufügen") }
             }
         }
     }
@@ -186,8 +194,8 @@ fun EinstellungenScreen(api: KontorApi) {
             initial = editing,
             onDismiss = { adding = false; editing = null },
             onSave = { request ->
-                editing?.let { api.updateImportRule(it.id, request) } ?: api.createImportRule(request)
-                load()
+                layer.call { editing?.let { api.updateImportRule(it.id, request) } ?: api.createImportRule(request) }
+                layer.refreshAll()
                 adding = false
                 editing = null
             },
@@ -197,14 +205,14 @@ fun EinstellungenScreen(api: KontorApi) {
         CategoryNameDialog(
             initial = (state as? CategoryDialogState.Rename)?.category?.name ?: "",
             title = if (state is CategoryDialogState.Rename) "Kategorie umbenennen" else "Neue Kategorie",
-            existing = categories.filter { it.id != (state as? CategoryDialogState.Rename)?.category?.id }.map { it.name },
+            existing = categories.orEmpty().filter { it.id != (state as? CategoryDialogState.Rename)?.category?.id }.map { it.name },
             onDismiss = { categoryDialog = null },
             onSave = { name ->
                 when (state) {
-                    is CategoryDialogState.Rename -> api.renameCategory(state.category.id, name)
-                    CategoryDialogState.Add -> api.createCategory(name)
+                    is CategoryDialogState.Rename -> layer.call { api.renameCategory(state.category.id, name) }
+                    CategoryDialogState.Add -> layer.call { api.createCategory(name) }
                 }
-                load()
+                layer.refreshAll()
                 categoryDialog = null
             },
         )
@@ -218,14 +226,14 @@ fun EinstellungenScreen(api: KontorApi) {
                 TextButton(onClick = {
                     scope.launch {
                         try {
-                            api.deleteCategory(category.id)
+                            layer.call { api.deleteCategory(category.id) }
                         } catch (e: Exception) {
                             // The reload below shows whether it still exists.
                         }
-                        load()
+                        layer.refreshAll()
                         deletingCategory = null
                     }
-                }) { Text("Löschen") }
+                }, enabled = editsEnabled) { Text("Löschen") }
             },
             dismissButton = { TextButton(onClick = { deletingCategory = null }) { Text("Abbrechen") } },
         )
@@ -239,14 +247,14 @@ fun EinstellungenScreen(api: KontorApi) {
                 TextButton(onClick = {
                     scope.launch {
                         try {
-                            api.deleteImportRule(rule.id)
+                            layer.call { api.deleteImportRule(rule.id) }
                         } catch (e: Exception) {
                             // The reload below shows whether it still exists.
                         }
-                        load()
+                        layer.refreshAll()
                         deleting = null
                     }
-                }) { Text("Löschen") }
+                }, enabled = editsEnabled) { Text("Löschen") }
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Abbrechen") } },
         )
@@ -296,7 +304,7 @@ private fun CategoryNameDialog(
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit) { Text("Speichern") } },
+        confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }
@@ -398,7 +406,7 @@ private fun ImportRuleDialog(
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit) { Text("Speichern") } },
+        confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }
