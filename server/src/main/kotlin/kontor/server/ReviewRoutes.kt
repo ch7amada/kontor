@@ -35,7 +35,8 @@ fun reviewCount(db: Database): Int = transaction(db) {
  *
  * Transactions entered for an email are plain manual Transactions ([Origin.MANUAL], fully editable under the
  * manual-Transaction rules) that additionally carry the email's id in `emailId`.
- * The email becomes [EmailState.EXTRACTED]; no Balance is recorded because none was read.
+ * The email becomes [EmailState.EXTRACTED]; no Balance is recorded because none was read. The Gap check counts these
+ * Transactions towards the next Balance on their Account, which is therefore re-checked right away (see [recheckAfterReview]).
  */
 fun Route.reviewRoutes(db: Database, clock: Clock) {
     get("/review/emails") {
@@ -74,6 +75,7 @@ fun Route.reviewRoutes(db: Database, clock: Clock) {
                 Transactions.selectAll().where { Transactions.id eq rowId }.single().toDto()
             }
             setState(id, EmailState.EXTRACTED)
+            recheckAfterReview(request.accountId, id, clock.now())
             ReviewOutcome.Resolved(created)
         }
         when (outcome) {

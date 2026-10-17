@@ -11,10 +11,12 @@ import kontor.shared.GapState
 import kontor.shared.OverviewDto
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.notInSubQuery
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -45,14 +47,14 @@ private fun JdbcTransaction.sequence(accountId: Long): List<BalanceStep> =
         .sortedWith(compareBy({ it.receivedAt }, { it.emailId }))
 
 /**
- * The Gap check for the email whose Balance was just recorded: previous Balance + this email's Transactions must
- * equal this email's Balance. The previous Balance is the one of the latest email received before it, so an email
- * a Pull delivers late is slotted into its place in received order, not treated as the newest.
+ * The Gap check for the email whose Balance was just recorded: previous Balance + this email's Transactions (+ those
+ * entered in Review in between, see [bookedInReviewBetween]) must equal this email's Balance. The previous Balance is
+ * the one of the latest email received before it, so an email a Pull delivers late is slotted into its place in
+ * received order, not treated as the newest.
  *
  * - The first email of an Account only sets the starting Balance: no check.
- * - A late email also changes what its successor is checked against. The successor's Gap is therefore re-decided:
- *   an `OPEN` one is dropped and re-computed (it may have been caused by this very email being absent); a filled or
- *   acknowledged one is the owner's decision and stays as it is.
+ * - A late email also changes what its successor is checked against. The successor's Gap is therefore re-decided
+ *   (see [recheck]).
  *
  * A Gap is recorded at most once per email (unique email id) and covers the dates from the previous Balance's
  * date to this email's date.
@@ -61,22 +63,38 @@ internal fun JdbcTransaction.checkGaps(accountId: Long, emailId: Long, now: Inst
     val steps = sequence(accountId)
     val index = steps.indexOfFirst { it.emailId == emailId }
     check(index >= 0)
-    checkStep(steps.getOrNull(index - 1), steps[index], now)
-    steps.getOrNull(index + 1)?.let { successor ->
-        val existing = Gaps.selectAll().where { Gaps.emailId eq successor.emailId }.singleOrNull()
-        if (existing == null || existing[Gaps.state] == GapState.OPEN.name) {
-            Gaps.deleteWhere { Gaps.emailId eq successor.emailId }
-            checkStep(steps[index], successor, now)
-        }
+    checkStep(accountId, steps.getOrNull(index - 1), steps[index], now)
+    steps.getOrNull(index + 1)?.let { successor -> recheck(accountId, steps[index], successor, now) }
+}
+
+/**
+ * The email [emailId], which recorded no Balance, was resolved in Review into Transactions on [accountId]. They change
+ * what the next Balance on that Account is checked against, so that one is re-decided like a late email's successor.
+ */
+internal fun JdbcTransaction.recheckAfterReview(accountId: Long, emailId: Long, now: Instant) {
+    val email = emailOrder(emailId)
+    val steps = sequence(accountId)
+    val index = steps.indexOfFirst { emailOrderOf(it) > email }
+    if (index > 0) recheck(accountId, steps[index - 1], steps[index], now)
+}
+
+/**
+ * Re-decides [step]'s Gap after what it is checked against changed: an `OPEN` one is dropped and re-computed (it may
+ * have been caused by exactly what changed); a filled or acknowledged one is the owner's decision and stays as it is.
+ */
+private fun JdbcTransaction.recheck(accountId: Long, previous: BalanceStep, step: BalanceStep, now: Instant) {
+    val existing = Gaps.selectAll().where { Gaps.emailId eq step.emailId }.singleOrNull()
+    if (existing == null || existing[Gaps.state] == GapState.OPEN.name) {
+        Gaps.deleteWhere { Gaps.emailId eq step.emailId }
+        checkStep(accountId, previous, step, now)
     }
 }
 
-private fun JdbcTransaction.checkStep(previous: BalanceStep?, step: BalanceStep, now: Instant) {
+private fun JdbcTransaction.checkStep(accountId: Long, previous: BalanceStep?, step: BalanceStep, now: Instant) {
     if (previous == null) return
-    val missing = step.balance - (previous.balance + step.booked)
+    val missing = step.balance - (previous.balance + step.booked + bookedInReviewBetween(accountId, previous, step))
     if (missing == 0L) return
     if (!Gaps.selectAll().where { Gaps.emailId eq step.emailId }.empty()) return
-    val accountId = BalanceSnapshots.selectAll().where { BalanceSnapshots.emailId eq step.emailId }.single()[BalanceSnapshots.accountId]
     Gaps.insert {
         it[Gaps.accountId] = accountId
         it[fromDate] = previous.date.toString()
@@ -86,6 +104,30 @@ private fun JdbcTransaction.checkStep(previous: BalanceStep?, step: BalanceStep,
         it[Gaps.emailId] = step.emailId
         it[createdAt] = now.toString()
     }
+}
+
+/** An email's place in received order (ties broken by recording order), as [sequence] sorts. */
+private data class EmailOrder(val receivedAt: Instant, val emailId: Long) : Comparable<EmailOrder> {
+    override fun compareTo(other: EmailOrder) = compareValuesBy(this, other, { it.receivedAt }, { it.emailId })
+}
+
+private fun emailOrderOf(step: BalanceStep) = EmailOrder(step.receivedAt, step.emailId)
+
+private fun JdbcTransaction.emailOrder(emailId: Long) =
+    EmailOrder(Instant.parse(ProcessedEmails.selectAll().where { ProcessedEmails.id eq emailId }.single()[ProcessedEmails.receivedAt]), emailId)
+
+/**
+ * The Transactions on [accountId] that the owner entered in Review for emails received between [previous] and [step]:
+ * those emails recorded no Balance, so their bookings are only in the ledger, and the bank's next Balance includes them.
+ */
+private fun JdbcTransaction.bookedInReviewBetween(accountId: Long, previous: BalanceStep, step: BalanceStep): Long {
+    val after = emailOrderOf(previous)
+    val before = emailOrderOf(step)
+    return Transactions.join(ProcessedEmails, JoinType.INNER, Transactions.emailId, ProcessedEmails.id)
+        .select(Transactions.amountCents, ProcessedEmails.id, ProcessedEmails.receivedAt)
+        .where { (Transactions.accountId eq accountId) and (ProcessedEmails.id notInSubQuery BalanceSnapshots.select(BalanceSnapshots.emailId)) }
+        .filter { EmailOrder(Instant.parse(it[ProcessedEmails.receivedAt]), it[ProcessedEmails.id]).let { order -> order > after && order < before } }
+        .sumOf { it[Transactions.amountCents] }
 }
 
 /**

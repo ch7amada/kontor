@@ -101,6 +101,11 @@ Balance to this email. The first email of an Account only sets the starting Bala
 Pull delivers out of order is slotted into received order: its successor's open Gap is re-computed
 (it may disappear); filled and acknowledged Gaps are never reopened or changed.
 
+An email that went to Prüfen records no Balance, but the bank's next Balance includes its bookings. So the expected
+Balance is previous Balance + this email's Transactions + the Transactions on that Account entered in Prüfen for
+emails received between the previous Balance's email and this one. Resolving an email in Prüfen re-checks the next
+Balance on the chosen Account the same way a late email does: an open Gap it explains is dropped (or narrowed).
+
 A Gap is filled by creating a manual Transaction on the same Account for exactly the missing amount
 (`POST /api/transactions`), or acknowledged with `POST /api/gaps/{id}/acknowledge`; a record is kept
 either way. `GET /api/gaps[?state=OPEN|FILLED|ACKNOWLEDGED]` lists them; `GET /api/overview` returns the
@@ -123,7 +128,8 @@ body `{accountId, transactions: [{date, amountCents, direction, merchant, note?}
 "Kein Umsatz" (`POST /api/review/emails/{id}/dismiss`). Either way it is handled for good: handled emails
 stay recorded, so later Pulls never import them again, and handling one twice answers 409.
 Transactions entered this way are plain manual Transactions (`origin: MANUAL`, fully editable) that also
-carry the email's id (`emailId`); no Balance is recorded for them. The number of waiting emails is
+carry the email's id (`emailId`); no Balance is recorded for them, but they count towards the next Balance's Gap
+check (see Balance and Gaps). The number of waiting emails is
 `mailbox.reviewCount` in `GET /api/status`, which is what the Prüfen badge shows.
 
 ## Category Suggestion

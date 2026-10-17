@@ -16,6 +16,9 @@ import kontor.shared.GapState
 import kontor.shared.ImportRuleRequest
 import kontor.shared.OverviewDto
 import kontor.shared.PullResultDto
+import kontor.shared.ResolveEmailRequest
+import kontor.shared.ResolveTransactionRequest
+import kontor.shared.ReviewEmailDto
 import kontor.shared.SelectorType
 import kontor.shared.TransactionDto
 import kotlinx.datetime.LocalDate
@@ -260,5 +263,74 @@ class GapsApiTest {
 
         assertTrue(gaps().any { it.id == acknowledged.id && it.state == GapState.ACKNOWLEDGED })
         assertEquals(emptyList(), overview().openGaps.filter { it.id == acknowledged.id })
+    }
+
+    // --- Transactions entered in Prüfen ------------------------------------------------------------------------
+
+    /** Resolves the one email waiting in Review into a single Transaction of [cents] on [accountId] (default Giro). */
+    private suspend fun TestKontor.resolveReview(cents: Long, direction: Direction = Direction.OUT, accountId: Long? = null) {
+        val email = client.get("/api/review/emails").body<List<ReviewEmailDto>>().single()
+        val response = client.post("/api/review/emails/${email.id}/transactions") {
+            contentType(ContentType.Application.Json)
+            setBody(ResolveEmailRequest(accountId ?: giro().id, listOf(ResolveTransactionRequest(LocalDate(2026, 3, 11), cents, direction, "Bäckerei Muster"))))
+        }
+        assertEquals(HttpStatusCode.Created, response.status)
+    }
+
+    @Test
+    fun transactionsEnteredForAnUnreadableEmailCountTowardsTheNextBalance() = kontorTest {
+        // The unreadable email of the 11th stands for saldo-2's -10,00; the owner enters it in Prüfen.
+        pullFrom("saldo-1" to day1)
+        pull("unreadable-line" to day2)
+        resolveReview(1_000)
+
+        pull("saldo-3" to day3)
+
+        assertEquals(emptyList(), gaps())
+    }
+
+    @Test
+    fun resolvingAnUnreadableEmailRechecksTheNextBalanceAndDropsTheGapItExplains() = kontorTest {
+        pullFrom("saldo-1" to day1)
+        pull("unreadable-line" to day2, "saldo-3" to day3)
+        assertEquals(-1_000L, gaps().single().missingCents)
+
+        resolveReview(1_000)
+
+        assertEquals(emptyList(), gaps())
+        assertEquals(emptyList(), overview().openGaps)
+    }
+
+    @Test
+    fun resolvingPartOfTheMissingAmountLeavesTheRestAsTheGap() = kontorTest {
+        pullFrom("saldo-1" to day1)
+        pull("unreadable-line" to day2, "saldo-3" to day3)
+
+        resolveReview(400)
+
+        val gap = gaps().single()
+        assertEquals(-600L, gap.missingCents)
+        assertEquals(GapState.OPEN, gap.state)
+    }
+
+    @Test
+    fun resolvingOntoAnotherAccountDoesNotExplainAGiroGap() = kontorTest {
+        pullFrom("saldo-1" to day1)
+        pull("unreadable-line" to day2, "saldo-3" to day3)
+
+        resolveReview(1_000, accountId = accounts().single { it.name == "Bargeld" }.id)
+
+        assertEquals(-1_000L, gaps().single { it.state == GapState.OPEN }.missingCents)
+    }
+
+    @Test
+    fun resolvingDoesNotTouchAnAcknowledgedGap() = kontorTest {
+        pullFrom("saldo-1" to day1)
+        pull("unreadable-line" to day2, "saldo-3" to day3)
+        val acknowledged: GapDto = client.post("/api/gaps/${gaps().single().id}/acknowledge").body()
+
+        resolveReview(1_000)
+
+        assertEquals(listOf(acknowledged), gaps())
     }
 }
