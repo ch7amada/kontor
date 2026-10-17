@@ -73,6 +73,31 @@ object BalanceSnapshots : Table("balance_snapshot") {
     override val primaryKey = PrimaryKey(id)
 }
 
+/** A Gap the Gap check found: bookings that never arrived as emails. One per revealing email. */
+object Gaps : Table("gap") {
+    val id = long("id").autoIncrement()
+    val accountId = long("account_id").references(Accounts.id)
+
+    /** ISO-8601 local dates: the previous Balance's date and the revealing email's date. */
+    val fromDate = text("from_date")
+    val toDate = text("to_date")
+
+    /** Signed euro cents: the new Balance minus (previous Balance + the email's Transactions). */
+    val missingCents = long("missing_cents")
+
+    /** A [kontor.shared.GapState] name. */
+    val state = text("state")
+
+    /** The Transaction Email whose Balance did not add up. */
+    val emailId = long("email_id").references(ProcessedEmails.id).uniqueIndex()
+    val createdAt = text("created_at")
+
+    /** ISO-8601 instant it was filled or acknowledged. */
+    val resolvedAt = text("resolved_at").nullable()
+    val fillingTransactionId = long("filling_transaction_id").references(Transactions.id).nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
 object ImportRules : Table("import_rule") {
     val id = long("id").autoIncrement()
 
@@ -94,7 +119,7 @@ fun openDatabase(path: String): Database {
     transaction(db) {
         // Adds only new tables and nullable columns, which is all a Kontor release may do until there is a real migration tool.
         @Suppress("DEPRECATION")
-        SchemaUtils.createMissingTablesAndColumns(Accounts, ProcessedEmails, Transactions, ImportRules, BalanceSnapshots)
+        SchemaUtils.createMissingTablesAndColumns(Accounts, ProcessedEmails, Transactions, ImportRules, BalanceSnapshots, Gaps)
         if (Accounts.selectAll().empty()) {
             seededAccounts.forEach { account -> Accounts.insert { it[name] = account } }
         }
