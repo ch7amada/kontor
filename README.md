@@ -70,4 +70,23 @@ Einstellungen or via `/api/import-rules`. A Pull runs at server start, then ever
 (`BANK_DOMAIN` in `Mailbox.kt`), is recorded by Message-ID (never imported twice) and gets the
 `Kontor/Imported` label. Emails Kontor cannot read create no Transactions and are recorded for Review.
 `GET /api/status` shows the Mailbox section (`configured`, `lastPullAt`, `lastError`, `reviewCount`).
-Until the IMAP adapter exists (ticket #5), `Main.kt` has no Mailbox and Pulls answer 503.
+
+### The Gmail Mailbox
+
+The server reads Gmail over IMAP (ADR-0002). Enable IMAP in Gmail, create an app password and put
+`KONTOR_MAILBOX_USER` and `KONTOR_MAILBOX_PASSWORD` into `.env` (see `.env.example`). They are read from the
+environment only and never appear in any API response. Without them the server has no Mailbox and Pulls answer 503.
+
+- A label Import Rule reads the IMAP folder of that name (nested labels as `Eltern/Kind`). A sender Import Rule
+  searches Gmail's All Mail folder (found by its `\All` attribute, so localized names such as
+  `[Gmail]/Alle Nachrichten` work) for that From address. Spam (`\Junk`, or a folder named Spam) is never read.
+- Emails are read with `BODY.PEEK`, so they stay unread in Gmail.
+- DKIM comes from the first `Authentication-Results` header written by `mx.google.com`; its `dkim=pass` domains are
+  what the Pull checks against `BANK_DOMAIN`. A skipped email is logged with the domains that did pass, so a wrong
+  `BANK_DOMAIN` is visible in the server log (`Skipping <id>: no DKIM pass for sparkasse.de (DKIM passed for: ...)`).
+- `Kontor/Imported` is added by IMAP `COPY` into that folder, which on Gmail adds the label and keeps every other.
+- `GET /api/status` also carries `mailboxConnection` (`ok`, `error`), a live connection check shown in Einstellungen
+  (cached for 30 seconds).
+
+The adapter is tested against GreenMail (plain IMAP). Gmail specifics (`\All`/`\Junk` attributes, COPY as labelling,
+Gmail's header format) are not exercised there and need one real run.
