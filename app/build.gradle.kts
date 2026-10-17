@@ -23,6 +23,8 @@ kotlin {
         commonMain.dependencies {
             implementation(project(":shared"))
             implementation(libs.compose.material3)
+            implementation(libs.compose.navigation)
+            implementation(libs.material.kolor)
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
