@@ -1,0 +1,36 @@
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.androidKmpLibrary)
+}
+
+kotlin {
+    jvmToolchain(21)
+    android {
+        namespace = "kontor.app"
+        compileSdk = 37
+        minSdk = 26
+    }
+    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+    wasmJs {
+        outputModuleName = "kontor"
+        browser { commonWebpackConfig { outputFileName = "kontor.js" } }
+        binaries.executable()
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(project(":shared"))
+            implementation(libs.compose.material3)
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.ui)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.content.negotiation)
+            implementation(libs.ktor.serialization.json)
+        }
+        androidMain.dependencies { implementation(libs.ktor.client.okhttp) }
+        wasmJsMain.dependencies { implementation(libs.ktor.client.js) }
+    }
+}
