@@ -218,13 +218,13 @@ internal fun JdbcTransaction.settleMerchant(merchant: String, categoryId: Long) 
  * A changed Category, or any Category set on a Vorschlag (confirming it), makes that the Merchant Category and settles the
  * Merchant's other pending and suggested Transactions with it. A note-only save changes nothing here.
  */
-internal fun JdbcTransaction.recordOwnerCategory(current: ResultRow, newCategoryId: Long?) {
+internal fun JdbcTransaction.recordOwnerCategory(current: ResultRow, newCategoryId: Long?, merchant: String = current[Transactions.merchant]) {
     val wasVorschlag = current[Transactions.suggestion] == SUGGESTION_APPLIED
     val changed = newCategoryId != current[Transactions.categoryId]
     if (!changed && !wasVorschlag) return
     if (newCategoryId != null) {
-        rememberMerchantCategory(current[Transactions.merchant], newCategoryId)
-        settleMerchant(current[Transactions.merchant], newCategoryId)
+        rememberMerchantCategory(merchant, newCategoryId)
+        settleMerchant(merchant, newCategoryId)
     }
     Transactions.update({ Transactions.id eq current[Transactions.id] }) { it[suggestion] = null }
 }

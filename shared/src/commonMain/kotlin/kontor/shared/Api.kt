@@ -47,7 +47,11 @@ data class TransactionDto(
 )
 
 @Serializable
-data class ApiError(val message: String)
+data class ApiError(
+    val message: String,
+    /** A stable machine-readable reason (e.g. `imported_field_locked`) where clients need to react to it; otherwise null. */
+    val code: String? = null,
+)
 
 /** Nightly database backup state. Both fields are null until the first attempt of that kind. */
 @Serializable
@@ -83,11 +87,26 @@ data class CategoryDto(val id: Long, val name: String)
 data class CategoryRequest(val name: String)
 
 /**
- * Edit a Transaction (`PUT /api/transactions/{id}`). Every field is applied as given:
- * a null [categoryId] makes the Transaction uncategorized, a null or blank [note] removes the note.
+ * Edit a Transaction (`PUT /api/transactions/{id}`). **A null (omitted) field means "unchanged"**, for every field.
+ * Clearing is explicit: a blank [note] removes the note, [clearCategory] makes the Transaction uncategorized
+ * (sending both [categoryId] and [clearCategory] is a 400).
+ *
+ * [categoryId] and [note] can be edited on every Transaction. The other fields (bank facts) can be edited on manual
+ * Transactions only; on an imported one (origin [Origin.EMAIL]) the server answers 422 with code
+ * `imported_field_locked` when one of them differs from the stored value (the unchanged value may be resent).
+ * As in [CreateTransactionRequest], [amountCents] is the positive magnitude and [direction] decides the sign.
  */
 @Serializable
-data class UpdateTransactionRequest(val categoryId: Long? = null, val note: String? = null)
+data class UpdateTransactionRequest(
+    val categoryId: Long? = null,
+    val clearCategory: Boolean = false,
+    val note: String? = null,
+    val accountId: Long? = null,
+    val date: LocalDate? = null,
+    val amountCents: Long? = null,
+    val direction: Direction? = null,
+    val merchant: String? = null,
+)
 
 /** Confirm or change a Vorschlag (`POST /api/suggestions/{transactionId}/confirm`): [categoryId] becomes the Transaction's Category and the Merchant Category. */
 @Serializable

@@ -45,10 +45,10 @@ class CategoriesApiTest {
         setBody(CategoryRequest(name))
     }
 
-    private suspend fun TestKontor.update(id: Long, categoryId: Long? = null, note: String? = null) =
+    private suspend fun TestKontor.update(id: Long, categoryId: Long? = null, note: String? = null, clearCategory: Boolean = false) =
         client.put("/api/transactions/$id") {
             contentType(ContentType.Application.Json)
-            setBody(UpdateTransactionRequest(categoryId, note))
+            setBody(UpdateTransactionRequest(categoryId = categoryId, note = note, clearCategory = clearCategory))
         }
 
     private suspend fun TestKontor.manual(merchant: String): TransactionDto =
@@ -165,7 +165,7 @@ class CategoriesApiTest {
         assertEquals("Brötchen", updated.note)
         assertEquals(updated, transactions().single())
 
-        val cleared: TransactionDto = update(tx.id, null, "  ").body()
+        val cleared: TransactionDto = update(tx.id, note = "  ", clearCategory = true).body()
         assertNull(cleared.categoryId)
         assertNull(cleared.note)
     }
