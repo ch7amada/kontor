@@ -28,6 +28,13 @@ Needs JDK 21 and, for the APK, the Android SDK (API 37).
 
 The Android app asks for the server URL on first launch; the web app uses the origin it was served from.
 
+### Testing
+
+Server tests go through the HTTP API only (in-process server, temporary SQLite, `FakeMailbox`, `FakeSuggester`,
+controllable clock); they never read or write the database directly. The one exception is `SchemaUpgradeTest`: a
+database in an earlier release's layout cannot be produced through today's API, so it creates (or strips) those
+tables with plain JDBC first, then checks through the API that the server upgrades it in place.
+
 ## Run
 
 ```
