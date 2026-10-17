@@ -70,7 +70,7 @@ internal fun Route.transactionRoutes(db: Database, clock: Clock) {
         call.respond(listed)
     }
     put("/transactions/{id}") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@put call.respondError(HttpStatusCode.NotFound, "Umsatz nicht gefunden")
+        val id = call.pathId("Umsatz nicht gefunden") ?: return@put
         val request = call.receive<UpdateTransactionRequest>()
         if (request.categoryId != null && request.clearCategory) return@put call.respondError(HttpStatusCode.BadRequest, "Kategorie setzen und entfernen widerspricht sich")
         if (request.amountCents != null && request.amountCents!! <= 0) return@put call.respondError(HttpStatusCode.BadRequest, "Der Betrag muss größer als 0 sein")
@@ -86,7 +86,7 @@ internal fun Route.transactionRoutes(db: Database, clock: Clock) {
         }
     }
     delete("/transactions/{id}") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@delete call.respondError(HttpStatusCode.NotFound, "Umsatz nicht gefunden")
+        val id = call.pathId("Umsatz nicht gefunden") ?: return@delete
         // Only the Transaction goes. Its email stays processed (ADR-0003), so no Pull brings an imported one back.
         val removed = transaction(db) {
             reopenGapsFilledBy(id)

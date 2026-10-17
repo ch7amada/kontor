@@ -44,7 +44,7 @@ fun Route.importRuleRoutes(db: Database) {
         else call.respond(HttpStatusCode.Created, created)
     }
     put("/import-rules/{id}") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@put call.respondError(HttpStatusCode.NotFound, "Importregel nicht gefunden")
+        val id = call.pathId("Importregel nicht gefunden") ?: return@put
         val request = call.receive<ImportRuleRequest>()
         val selector = request.selector.trim()
         if (selector.isEmpty()) return@put call.respondError(HttpStatusCode.BadRequest, "Bitte ein Label oder einen Absender angeben")
@@ -66,7 +66,7 @@ fun Route.importRuleRoutes(db: Database) {
         }
     }
     delete("/import-rules/{id}") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@delete call.respondError(HttpStatusCode.NotFound, "Importregel nicht gefunden")
+        val id = call.pathId("Importregel nicht gefunden") ?: return@delete
         val removed = transaction(db) { ImportRules.deleteWhere { ImportRules.id eq id } }
         if (removed == 0) call.respondError(HttpStatusCode.NotFound, "Importregel nicht gefunden")
         else call.respond(HttpStatusCode.NoContent)

@@ -125,6 +125,16 @@ fun Application.kontorModule(
 internal suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String, code: String? = null) =
     respond(status, ApiError(message, code))
 
+/**
+ * The numeric `{id}` path parameter, or null after answering 404 with [notFoundMessage] (an id that is not a number names
+ * nothing). Use as `val id = call.pathId("Umsatz nicht gefunden") ?: return@put`.
+ */
+internal suspend fun io.ktor.server.application.ApplicationCall.pathId(notFoundMessage: String): Long? =
+    parameters["id"]?.toLongOrNull() ?: run {
+        respondError(HttpStatusCode.NotFound, notFoundMessage)
+        null
+    }
+
 internal fun ResultRow.originalAmount(): OriginalAmountDto? {
     val minor = this[Transactions.originalAmountMinor] ?: return null
     val currency = this[Transactions.originalCurrency] ?: return null

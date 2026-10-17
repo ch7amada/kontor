@@ -62,7 +62,7 @@ fun Route.categoryRoutes(db: Database) {
         else call.respond(HttpStatusCode.Created, created)
     }
     put("/categories/{id}") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@put call.respondError(HttpStatusCode.NotFound, "Kategorie nicht gefunden")
+        val id = call.pathId("Kategorie nicht gefunden") ?: return@put
         val name = call.receive<CategoryRequest>().name.trim()
         if (name.isEmpty()) return@put call.respondError(HttpStatusCode.BadRequest, "Name der Kategorie fehlt")
         val outcome = transaction(db) {
@@ -82,7 +82,7 @@ fun Route.categoryRoutes(db: Database) {
         }
     }
     delete("/categories/{id}") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@delete call.respondError(HttpStatusCode.NotFound, "Kategorie nicht gefunden")
+        val id = call.pathId("Kategorie nicht gefunden") ?: return@delete
         val removed = transaction(db) {
             // A deleted Category also takes the Vorschläge for it with it: those Transactions are simply uncategorized.
             Transactions.update({ Transactions.categoryId eq id }) { it[categoryId] = null; it[suggestion] = null }

@@ -182,7 +182,7 @@ internal fun Route.gapRoutes(db: Database, clock: Clock) {
         call.respond(transaction(db) { gaps(state) })
     }
     post("/gaps/{id}/acknowledge") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@post call.respondError(HttpStatusCode.NotFound, "Lücke nicht gefunden")
+        val id = call.pathId("Lücke nicht gefunden") ?: return@post
         val result = transaction(db) {
             val gap = Gaps.selectAll().where { Gaps.id eq id }.singleOrNull() ?: return@transaction null
             if (gap[Gaps.state] == GapState.OPEN.name) {

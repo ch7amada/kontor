@@ -235,7 +235,7 @@ fun Route.suggestionRoutes(db: Database) {
         )
     }
     post("/suggestions/{id}/confirm") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@post call.respondError(HttpStatusCode.NotFound, "Umsatz nicht gefunden")
+        val id = call.pathId("Umsatz nicht gefunden") ?: return@post
         val request = call.receive<ConfirmSuggestionRequest>()
         val outcome = transaction(db) {
             val current = Transactions.selectAll().where { Transactions.id eq id }.singleOrNull()

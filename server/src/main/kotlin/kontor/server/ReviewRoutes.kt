@@ -50,7 +50,7 @@ fun Route.reviewRoutes(db: Database, clock: Clock) {
         )
     }
     post("/review/emails/{id}/transactions") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@post call.respondError(HttpStatusCode.NotFound, "E-Mail nicht gefunden")
+        val id = call.pathId("E-Mail nicht gefunden") ?: return@post
         val request = call.receive<ResolveEmailRequest>()
         when {
             request.transactions.isEmpty() -> return@post call.respondError(HttpStatusCode.BadRequest, "Mindestens ein Umsatz nötig")
@@ -90,7 +90,7 @@ fun Route.reviewRoutes(db: Database, clock: Clock) {
         }
     }
     post("/review/emails/{id}/dismiss") {
-        val id = call.parameters["id"]?.toLongOrNull() ?: return@post call.respondError(HttpStatusCode.NotFound, "E-Mail nicht gefunden")
+        val id = call.pathId("E-Mail nicht gefunden") ?: return@post
         val outcome = transaction(db) {
             when (emailState(id)) {
                 null -> ReviewOutcome.EmailMissing
