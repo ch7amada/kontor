@@ -12,7 +12,6 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
-import io.ktor.server.routing.put
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kontor.shared.AccountDto
@@ -24,7 +23,6 @@ import kontor.shared.CreateTransactionRequest
 import kontor.shared.Direction
 import kontor.shared.Origin
 import kontor.shared.TransactionDto
-import kontor.shared.UpdateTransactionRequest
 import kotlinx.datetime.LocalDate
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
@@ -32,7 +30,6 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
-import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -79,28 +76,6 @@ fun Application.kontorModule(
                 call.respond(transaction(db) { Accounts.selectAll().orderBy(Accounts.id).map { AccountDto(it[Accounts.id], it[Accounts.name]) } })
             }
             transactionRoutes(db, clock)
-            put("/transactions/{id}") {
-                val id = call.parameters["id"]?.toLongOrNull() ?: return@put call.respondError(HttpStatusCode.NotFound, "Umsatz nicht gefunden")
-                val request = call.receive<UpdateTransactionRequest>()
-                val outcome = transaction(db) {
-                    val current = Transactions.selectAll().where { Transactions.id eq id }.singleOrNull()
-                        ?: return@transaction HttpStatusCode.NotFound to "Umsatz nicht gefunden"
-                    if (request.categoryId != null && !categoryExists(request.categoryId!!)) {
-                        return@transaction HttpStatusCode.NotFound to "Kategorie nicht gefunden"
-                    }
-                    Transactions.update({ Transactions.id eq id }) {
-                        it[categoryId] = request.categoryId
-                        it[note] = request.note?.trim()?.takeIf { n -> n.isNotEmpty() }
-                    }
-                    // Only a changed Category teaches the Merchant Category; a note-only save must not undo a later choice.
-                    if (request.categoryId != null && request.categoryId != current[Transactions.categoryId]) {
-                        rememberMerchantCategory(current[Transactions.merchant], request.categoryId!!)
-                    }
-                    HttpStatusCode.OK to Transactions.selectAll().where { Transactions.id eq id }.single().toDto()
-                }
-                val (status, body) = outcome
-                if (status == HttpStatusCode.OK) call.respond(body as TransactionDto) else call.respondError(status, body as String)
-            }
             post("/transactions") {
                 val request = call.receive<CreateTransactionRequest>()
                 if (request.amountCents <= 0) return@post call.respondError(HttpStatusCode.BadRequest, "Der Betrag muss größer als 0 sein")
@@ -129,8 +104,8 @@ fun Application.kontorModule(
     }
 }
 
-internal suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String) =
-    respond(status, ApiError(message))
+internal suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String, code: String? = null) =
+    respond(status, ApiError(message, code))
 
 internal fun ResultRow.toDto(): TransactionDto {
     val cents = this[Transactions.amountCents]

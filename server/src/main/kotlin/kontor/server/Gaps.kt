@@ -99,6 +99,18 @@ internal fun JdbcTransaction.fillGapFor(accountId: Long, signedCents: Long, tran
     }
 }
 
+/**
+ * The manual Transaction [transactionId] no longer fills what it filled (it is deleted, or changed so that it no
+ * longer matches): every Gap it filled is open again, as the money is missing from the ledger again.
+ */
+internal fun JdbcTransaction.reopenGapsFilledBy(transactionId: Long) {
+    Gaps.update({ Gaps.fillingTransactionId eq transactionId }) {
+        it[state] = GapState.OPEN.name
+        it[resolvedAt] = null
+        it[fillingTransactionId] = null
+    }
+}
+
 private fun ResultRow.toGapDto() = GapDto(
     id = this[Gaps.id],
     accountId = this[Gaps.accountId],
