@@ -17,6 +17,7 @@ import io.ktor.server.routing.routing
 import kontor.shared.AccountDto
 import kontor.shared.ApiError
 import kontor.shared.BackupStatusDto
+import kontor.shared.MailboxStatusDto
 import kontor.shared.StatusDto
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.Direction
@@ -33,9 +34,21 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-fun Application.kontorModule(db: Database, clock: Clock = Clock.System, backup: BackupConfig? = null) {
+/**
+ * @param mailbox the Mailbox to Pull from; null while none is configured (Pulls then answer 503).
+ * @param pullSchedule when to Pull by itself; null for no scheduled Pulls (on demand only).
+ */
+fun Application.kontorModule(
+    db: Database,
+    clock: Clock = Clock.System,
+    backup: BackupConfig? = null,
+    mailbox: Mailbox? = null,
+    pullSchedule: PullSchedule? = null,
+) {
     val backupJob = backup?.let { BackupJob(it, clock).also { job -> job.start(this) } }
     install(ContentNegotiation) { json() }
+    val pulls = mailbox?.let { PullService(db, it, clock) }
+    if (pulls != null && pullSchedule != null) pulls.startSchedule(this, pullSchedule)
     install(StatusPages) {
         exception<BadRequestException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ApiError("Ungültige Anfrage"))
@@ -44,7 +57,12 @@ fun Application.kontorModule(db: Database, clock: Clock = Clock.System, backup: 
     routing {
         route("/api") {
             get("/status") {
-                call.respond(StatusDto(backup = backupJob?.status ?: BackupStatusDto()))
+                call.respond(StatusDto(backup = backupJob?.status ?: BackupStatusDto(), mailbox = pulls?.status() ?: MailboxStatusDto()))
+            }
+            importRuleRoutes(db)
+            post("/pull") {
+                if (pulls == null) return@post call.respondError(HttpStatusCode.ServiceUnavailable, "Kein Postfach konfiguriert")
+                call.respond(pulls.pull())
             }
             get("/accounts") {
                 call.respond(transaction(db) { Accounts.selectAll().orderBy(Accounts.id).map { AccountDto(it[Accounts.id], it[Accounts.name]) } })
@@ -85,7 +103,7 @@ fun Application.kontorModule(db: Database, clock: Clock = Clock.System, backup: 
     }
 }
 
-private suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String) =
+internal suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String) =
     respond(status, ApiError(message))
 
 private fun ResultRow.toDto(): TransactionDto {
