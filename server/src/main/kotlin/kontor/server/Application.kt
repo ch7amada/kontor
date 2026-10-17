@@ -57,7 +57,7 @@ fun Application.kontorModule(
     routing {
         route("/api") {
             get("/status") {
-                call.respond(StatusDto(backup = backupJob?.status ?: BackupStatusDto(), mailbox = pulls?.status() ?: MailboxStatusDto()))
+                call.respond(StatusDto(backup = backupJob?.status ?: BackupStatusDto(), mailbox = pulls?.status() ?: MailboxStatusDto(reviewCount = reviewCount(db))))
             }
             importRuleRoutes(db)
             reviewRoutes(db, clock)
