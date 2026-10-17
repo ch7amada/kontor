@@ -39,6 +39,7 @@ internal fun JdbcTransaction.applyExtraction(
         it[BalanceSnapshots.date] = date.toString()
         it[cents] = extraction.balanceCents
         it[BalanceSnapshots.emailId] = emailId
+        it[bookedCents] = extraction.lines.sumOf { line -> line.cents }
     }
     checkGaps(accountId, emailId, now)
     setState(emailId, EmailState.EXTRACTED)

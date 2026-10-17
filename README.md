@@ -93,8 +93,9 @@ Gmail's header format) are not exercised there and need one real run.
 
 ## Balance and Gaps
 
-Every Transaction Email's `Neuer Saldo` is stored as a Balance snapshot. Emails are applied in received
-order; for each one, previous Balance + its Transactions must equal its Balance, otherwise a Gap
+Every Transaction Email's `Neuer Saldo` is stored as a Balance snapshot, together with the sum of the Transactions
+read from that email (fixed at Extraction; a database from before this is backfilled from its Transactions at start).
+Emails are applied in received order; for each one, previous Balance + its Transactions must equal its Balance, otherwise a Gap
 (Lücke) is recorded with the missing amount (signed, like a Transaction) and the dates from the previous
 Balance to this email. The first email of an Account only sets the starting Balance. An email a later
 Pull delivers out of order is slotted into received order: its successor's open Gap is re-computed
@@ -200,6 +201,5 @@ Umsatz back. Deleting an Importregel keeps its Umsätze.
 
 Gaps: a manual Umsatz fills a Lücke by Konto and exact amount. Deleting it, or editing its Konto or amount so it no
 longer matches, reopens the Lücke; an edit that makes it match an open Lücke fills that one. Changing only note, date
-or Category leaves Lücken alone. Known limit: deleting an imported Umsatz lowers the sum the Gap check uses for its
-email, so a later out-of-order email next to it can raise a Lücke for exactly that amount (which the owner can
-acknowledge).
+or Category leaves Lücken alone. Deleting an imported Umsatz does not change the Gap check of its email: the sum of
+the email's Transactions is stored with its Balance at Extraction, so a later recheck still uses what the bank reported.

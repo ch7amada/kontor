@@ -1,6 +1,7 @@
 package kontor.server
 
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -8,6 +9,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kontor.shared.AccountDto
 import kontor.shared.CategoryDto
+import kontor.shared.GapDto
 import kontor.shared.ImportRuleRequest
 import kontor.shared.PullResultDto
 import kontor.shared.SelectorType
@@ -54,6 +56,43 @@ class SchemaUpgradeTest {
 
                 assertEquals(PullResultDto(newEmails = 1, transactions = 1), client.post("/api/pull").body())
                 assertEquals(setOf("Alt", "Markt Beispiel"), client.get("/api/transactions").body<List<TransactionDto>>().map { it.merchant }.toSet())
+            }
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    /**
+     * A database from before the Balance snapshot kept its email's booked sum: the sum is backfilled from the Transactions
+     * at upgrade, so deleting one of them afterwards does not change what that email is checked against.
+     */
+    @Test
+    fun theBookedSumOfExistingBalancesIsBackfilledFromTheirTransactions() {
+        val file = Files.createTempFile("kontor-test", ".db")
+        try {
+            runServer(file) {
+                val giro = client.get("/api/accounts").body<List<AccountDto>>().single { it.name == "Giro" }
+                client.post("/api/import-rules") {
+                    contentType(ContentType.Application.Json)
+                    setBody(ImportRuleRequest(SelectorType.LABEL, "Sparkasse", giro.id, LocalDate(2026, 3, 1)))
+                }
+                mailbox.add("saldo-1", Instant.parse("2026-03-10T09:00:00Z"), labels = setOf("Sparkasse"))
+                mailbox.add("saldo-3", Instant.parse("2026-03-12T09:00:00Z"), labels = setOf("Sparkasse"))
+                client.post("/api/pull")
+            }
+            // The layout of the earlier release: no booked sum on the snapshot.
+            DriverManager.getConnection("jdbc:sqlite:$file").use { c ->
+                c.createStatement().use { it.execute("ALTER TABLE balance_snapshot DROP COLUMN booked_cents") }
+            }
+
+            runServer(file) {
+                val imported = client.get("/api/transactions").body<List<TransactionDto>>().single { it.amountCents == -500L }
+                client.delete("/api/transactions/${imported.id}")
+                mailbox.add("saldo-2", Instant.parse("2026-03-11T09:00:00Z"), labels = setOf("Sparkasse"))
+                client.post("/api/pull")
+
+                // saldo-3 is now checked against saldo-2 (490,00) with its own -5,00 as the bank reported it: no Gap.
+                assertEquals(emptyList(), client.get("/api/gaps").body<List<GapDto>>())
             }
         } finally {
             Files.deleteIfExists(file)

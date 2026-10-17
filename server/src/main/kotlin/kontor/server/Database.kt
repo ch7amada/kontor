@@ -94,6 +94,13 @@ object BalanceSnapshots : Table("balance_snapshot") {
     val date = text("date")
     val cents = long("cents")
     val emailId = long("email_id").references(ProcessedEmails.id).uniqueIndex()
+
+    /**
+     * Signed euro cents: the sum of the Transactions Extraction read from the email, fixed at extraction time, so the
+     * Gap check of a later recheck still sees what the bank reported after the owner deleted one of them. Nullable only
+     * because columns can only be added as nullable; [openDatabase] backfills it, so it is never null after opening.
+     */
+    val bookedCents = long("booked_cents").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -150,6 +157,13 @@ fun openDatabase(path: String): Database {
         @Suppress("DEPRECATION")
         SchemaUtils.createMissingTablesAndColumns(
             Accounts, ProcessedEmails, Transactions, ImportRules, BalanceSnapshots, Gaps, Categories, MerchantCategories,
+        )
+        // Balances recorded before the booked sum was kept get it from their Transactions as they are now (the best
+        // record there is); new ones store it at extraction time.
+        exec(
+            "UPDATE balance_snapshot SET booked_cents = " +
+                "(SELECT COALESCE(SUM(amount_cents), 0) FROM transaction_ WHERE transaction_.email_id = balance_snapshot.email_id) " +
+                "WHERE booked_cents IS NULL",
         )
         if (firstCategories) seededCategories.forEach { category -> Categories.insert { it[name] = category } }
         if (Accounts.selectAll().empty()) {

@@ -1,6 +1,7 @@
 package kontor.server
 
 import io.ktor.client.call.body
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -16,6 +17,7 @@ import kontor.shared.ImportRuleRequest
 import kontor.shared.OverviewDto
 import kontor.shared.PullResultDto
 import kontor.shared.SelectorType
+import kontor.shared.TransactionDto
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -234,6 +236,19 @@ class GapsApiTest {
         assertEquals(-1_000L, gap.missingCents)
         assertEquals(LocalDate(2026, 3, 10), gap.fromDate)
         assertEquals(LocalDate(2026, 3, 12), gap.toDate)
+    }
+
+    @Test
+    fun aDeletedImportedTransactionDoesNotRaiseAGapWhenItsEmailIsCheckedAgain() = kontorTest {
+        // saldo-3 (-5,00 -> 485,00) is checked against saldo-1: Gap -10,00. Its imported Transaction is then deleted.
+        pullFrom("saldo-1" to day1, "saldo-3" to day3)
+        val imported = client.get("/api/transactions").body<List<TransactionDto>>().single { it.amountCents == -500L }
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/transactions/${imported.id}").status)
+
+        // saldo-2 (490,00) arrives late, so saldo-3 is checked again: the bank still reported its -5,00 booking.
+        pull("saldo-2" to day2)
+
+        assertEquals(emptyList(), gaps())
     }
 
     @Test

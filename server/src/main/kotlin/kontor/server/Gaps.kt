@@ -15,7 +15,6 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.sum
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -27,18 +26,23 @@ import org.jetbrains.exposed.v1.jdbc.update
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** One Balance in an Account's sequence, in the order its email was received. */
-private class BalanceStep(val emailId: Long, val receivedAt: Instant, val date: LocalDate, val balance: Long)
+/**
+ * One Balance in an Account's sequence, in the order its email was received. [booked] is the sum of the Transactions
+ * Extraction read from that email, as stored with the Balance (not the live rows, which the owner may have deleted).
+ */
+private class BalanceStep(val emailId: Long, val receivedAt: Instant, val date: LocalDate, val balance: Long, val booked: Long)
 
 /** The Account's Balances in received order (ties broken by recording order). */
 private fun JdbcTransaction.sequence(accountId: Long): List<BalanceStep> =
     BalanceSnapshots.innerJoin(ProcessedEmails).select(BalanceSnapshots.columns + ProcessedEmails.receivedAt)
         .where { BalanceSnapshots.accountId eq accountId }
-        .map { BalanceStep(it[BalanceSnapshots.emailId], Instant.parse(it[ProcessedEmails.receivedAt]), LocalDate.parse(it[BalanceSnapshots.date]), it[BalanceSnapshots.cents]) }
+        .map {
+            BalanceStep(
+                it[BalanceSnapshots.emailId], Instant.parse(it[ProcessedEmails.receivedAt]), LocalDate.parse(it[BalanceSnapshots.date]),
+                it[BalanceSnapshots.cents], it[BalanceSnapshots.bookedCents] ?: 0L,
+            )
+        }
         .sortedWith(compareBy({ it.receivedAt }, { it.emailId }))
-
-private fun JdbcTransaction.bookedByEmail(emailId: Long): Long =
-    Transactions.select(Transactions.amountCents.sum()).where { Transactions.emailId eq emailId }.singleOrNull()?.get(Transactions.amountCents.sum()) ?: 0L
 
 /**
  * The Gap check for the email whose Balance was just recorded: previous Balance + this email's Transactions must
@@ -69,7 +73,7 @@ internal fun JdbcTransaction.checkGaps(accountId: Long, emailId: Long, now: Inst
 
 private fun JdbcTransaction.checkStep(previous: BalanceStep?, step: BalanceStep, now: Instant) {
     if (previous == null) return
-    val missing = step.balance - (previous.balance + bookedByEmail(step.emailId))
+    val missing = step.balance - (previous.balance + step.booked)
     if (missing == 0L) return
     if (!Gaps.selectAll().where { Gaps.emailId eq step.emailId }.empty()) return
     val accountId = BalanceSnapshots.selectAll().where { BalanceSnapshots.emailId eq step.emailId }.single()[BalanceSnapshots.accountId]
