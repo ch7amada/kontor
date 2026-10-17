@@ -41,6 +41,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
+import kontor.shared.DataState
 import kontor.shared.CategoryDto
 import kontor.shared.Destination
 import kontor.shared.Direction
@@ -53,10 +54,12 @@ import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
 import kontor.shared.parseEuroCents
 import kontor.shared.parseGermanOrIsoDate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.builtins.ListSerializer
 
 /**
  * Prüfen: everything waiting for the owner's decision. Two sections: the emails Kontor could not read, and the Umsätze
@@ -70,9 +73,14 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var accounts by remember { mutableStateOf<List<AccountDto>>(emptyList()) }
     var emails by remember { mutableStateOf<List<ReviewEmailDto>>(emptyList()) }
-    var vorschlaege by remember { mutableStateOf<List<TransactionDto>>(emptyList()) }
-    var categories by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
-    var suggestionStatus by remember { mutableStateOf<StatusDto?>(null) }
+    val layer = LocalDataLayer.current
+    val editsEnabled = LocalEditsEnabled.current
+    val suggestionsResource = rememberResource("api/suggestions", ListSerializer(TransactionDto.serializer()))
+    val statusResource = rememberResource("api/status", StatusDto.serializer())
+    val suggestionsState = suggestionsResource.state
+    val vorschlaege = suggestionsState.valueOrNull.orEmpty()
+    val suggestionStatus = statusResource.state.valueOrNull
+    val categories = rememberResource("api/categories", ListSerializer(CategoryDto.serializer())).state.valueOrNull.orEmpty()
     var changing by remember { mutableStateOf<TransactionDto?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
@@ -84,9 +92,6 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
         try {
             accounts = api.accounts()
             emails = api.reviewEmails()
-            vorschlaege = api.suggestions()
-            categories = api.categories()
-            suggestionStatus = api.status()
             loadError = false
             loaded = true
         } catch (e: Exception) {
@@ -100,19 +105,22 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
     LaunchedEffect(api, pendingCount) {
         while (pendingCount > 0) {
             delay(3000)
-            load()
+            suggestionsResource.refresh()
+            statusResource.refresh()
         }
     }
 
     fun confirm(tx: TransactionDto, categoryId: Long) {
         scope.launch {
             actionError = try {
-                api.confirmSuggestion(tx.id, categoryId)
+                layer.call { api.confirmSuggestion(tx.id, categoryId) }
                 null
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 "Das hat nicht geklappt. Server erreichbar?"
             }
-            load()
+            layer.refreshAll()
         }
     }
 
@@ -167,13 +175,15 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
                 }
                 status.suggestionsError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
             }
-            if (loaded && !loadError && vorschlaege.isEmpty()) {
+            item { OfflineMarker(suggestionsState) }
+            if (suggestionsState is DataState.Loaded && vorschlaege.isEmpty()) {
                 item { Text("Keine offenen Vorschläge.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(vorschlaege, key = { "tx-${it.id}" }) { tx ->
                 VorschlagCard(
                     tx = tx,
                     categoryName = categories.firstOrNull { it.id == tx.categoryId }?.name ?: "Ohne Kategorie",
+                    editsEnabled = editsEnabled,
                     onConfirm = { tx.categoryId?.let { confirm(tx, it) } },
                     onChange = { changing = tx },
                 )
@@ -193,6 +203,7 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
                             FilterChip(
                                 selected = category.id == tx.categoryId,
                                 onClick = { changing = null; confirm(tx, category.id) },
+                                enabled = editsEnabled,
                                 label = { Text(category.name) },
                             )
                         }
@@ -262,7 +273,7 @@ private fun ReviewEmailCard(email: ReviewEmailDto, onResolve: () -> Unit, onDism
 
 /** One Umsatz whose Kategorie is only a Vorschlag: "Bestätigen" keeps it, "Ändern" picks another. */
 @Composable
-private fun VorschlagCard(tx: TransactionDto, categoryName: String, onConfirm: () -> Unit, onChange: () -> Unit) {
+private fun VorschlagCard(tx: TransactionDto, categoryName: String, editsEnabled: Boolean, onConfirm: () -> Unit, onChange: () -> Unit) {
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -276,8 +287,8 @@ private fun VorschlagCard(tx: TransactionDto, categoryName: String, onConfirm: (
             )
             Text("Vorschlag: $categoryName")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onConfirm) { Text("Bestätigen") }
-                OutlinedButton(onClick = onChange) { Text("Ändern") }
+                Button(onClick = onConfirm, enabled = editsEnabled) { Text("Bestätigen") }
+                OutlinedButton(onClick = onChange, enabled = editsEnabled) { Text("Ändern") }
             }
         }
     }
