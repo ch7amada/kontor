@@ -71,3 +71,14 @@ Einstellungen or via `/api/import-rules`. A Pull runs at server start, then ever
 `Kontor/Imported` label. Emails Kontor cannot read create no Transactions and are recorded for Review.
 `GET /api/status` shows the Mailbox section (`configured`, `lastPullAt`, `lastError`, `reviewCount`).
 Until the IMAP adapter exists (ticket #5), `Main.kt` has no Mailbox and Pulls answer 503.
+
+## Prüfen (Review)
+
+Emails Kontor cannot read wait in Prüfen with their original text (`GET /api/review/emails`). The owner
+either enters their Transactions by hand on a chosen Account (`POST /api/review/emails/{id}/transactions`,
+body `{accountId, transactions: [{date, amountCents, direction, merchant, note?}]}`) or marks the email
+"Kein Umsatz" (`POST /api/review/emails/{id}/dismiss`). Either way it is handled for good: handled emails
+stay recorded, so later Pulls never import them again, and handling one twice answers 409.
+Transactions entered this way are plain manual Transactions (`origin: MANUAL`, fully editable) that also
+carry the email's id (`emailId`); no Balance is recorded for them. The number of waiting emails is
+`mailbox.reviewCount` in `GET /api/status`, which is what the Prüfen badge shows.
