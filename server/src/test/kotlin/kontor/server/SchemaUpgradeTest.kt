@@ -7,6 +7,7 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import kontor.shared.AccountDto
+import kontor.shared.CategoryDto
 import kontor.shared.ImportRuleRequest
 import kontor.shared.PullResultDto
 import kontor.shared.SelectorType
@@ -41,6 +42,9 @@ class SchemaUpgradeTest {
             }
 
             runServer(file) {
+                // Categories arrive with the upgrade: seeded defaults, and the old Transaction is uncategorized.
+                assertEquals(9, client.get("/api/categories").body<List<CategoryDto>>().size)
+                assertEquals(null, client.get("/api/transactions").body<List<TransactionDto>>().single().categoryId)
                 val giro = client.get("/api/accounts").body<List<AccountDto>>().single { it.name == "Giro" }
                 client.post("/api/import-rules") {
                     contentType(ContentType.Application.Json)

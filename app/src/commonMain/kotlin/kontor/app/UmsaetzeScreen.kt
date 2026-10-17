@@ -2,6 +2,11 @@ package kontor.app
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -45,13 +51,16 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
+import kontor.shared.CategoryDto
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.Direction
 import kontor.shared.TransactionDto
+import kontor.shared.UpdateTransactionRequest
 import kontor.shared.formatDayLabel
 import kontor.shared.formatEuro
+import kontor.shared.formatGermanDate
 import kontor.shared.groupByDay
 import kontor.shared.parseEuroCents
 import kotlinx.coroutines.CancellationException
@@ -73,6 +82,9 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     val transactionsState = transactionsResource.state
     val accounts = accountsResource.state.valueOrNull.orEmpty()
     val transactions = transactionsState.valueOrNull.orEmpty()
+    val categoriesResource = rememberResource("api/categories", ListSerializer(CategoryDto.serializer()))
+    val categories = categoriesResource.state.valueOrNull.orEmpty()
+    var editing by remember { mutableStateOf<TransactionDto?>(null) }
     var adding by remember { mutableStateOf<Direction?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -146,9 +158,16 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                     }
                     items(day.transactions, key = { it.id }) { tx ->
                         ListItem(
+                            modifier = Modifier.clickable { editing = tx },
                             headlineContent = { Text(tx.merchant) },
                             supportingContent = {
-                                Text(listOfNotNull(accounts.firstOrNull { it.id == tx.accountId }?.name, tx.note).joinToString(" · "))
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(listOfNotNull(accounts.firstOrNull { it.id == tx.accountId }?.name, tx.note).joinToString(" · "))
+                                    AssistChip(
+                                        onClick = { editing = tx },
+                                        label = { Text(categories.firstOrNull { it.id == tx.categoryId }?.name ?: "Ohne Kategorie") },
+                                    )
+                                }
                             },
                             trailingContent = {
                                 Text(
@@ -165,6 +184,19 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
         }
     }
 
+    editing?.let { tx ->
+        UmsatzDetailsDialog(
+            tx = tx,
+            accountName = accounts.firstOrNull { it.id == tx.accountId }?.name,
+            categories = categories,
+            onDismiss = { editing = null },
+            onSave = { request ->
+                layer.call { api.updateTransaction(tx.id, request) }
+                layer.refreshAll()
+                editing = null
+            },
+        )
+    }
     adding?.let { direction ->
         if (bargeld != null) {
             NewUmsatzDialog(
@@ -179,6 +211,56 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
             )
         }
     }
+}
+
+/** Details of one Umsatz: pick its Kategorie and edit the Notiz. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun UmsatzDetailsDialog(
+    tx: TransactionDto,
+    accountName: String?,
+    categories: List<CategoryDto>,
+    onDismiss: () -> Unit,
+    onSave: suspend (UpdateTransactionRequest) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var categoryId by remember { mutableStateOf(tx.categoryId) }
+    var note by remember { mutableStateOf(tx.note ?: "") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val editsEnabled = LocalEditsEnabled.current
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tx.merchant) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(listOfNotNull(formatEuro(tx.amountCents), accountName, formatGermanDate(tx.date)).joinToString(" · "))
+                Text("Kategorie", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = categoryId == null, onClick = { categoryId = null }, enabled = editsEnabled, label = { Text("Ohne Kategorie") })
+                    categories.forEach { category ->
+                        FilterChip(selected = categoryId == category.id, onClick = { categoryId = category.id }, enabled = editsEnabled, label = { Text(category.name) })
+                    }
+                }
+                OutlinedTextField(note, { note = it }, label = { Text("Notiz") }, enabled = editsEnabled)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    try {
+                        onSave(UpdateTransactionRequest(categoryId, note.trim().ifEmpty { null }))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        error = "Speichern fehlgeschlagen. Server erreichbar?"
+                    }
+                }
+            }, enabled = editsEnabled) { Text("Speichern") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }
 
 @Composable

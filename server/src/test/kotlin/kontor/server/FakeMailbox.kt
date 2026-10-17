@@ -68,6 +68,10 @@ class FakeMailbox : Mailbox {
         }.map { it.message }
     }
 
+    override fun checkConnection() {
+        failure?.let { throw it }
+    }
+
     override fun fetchRaw(message: MailboxMessage): String = handles.getValue(message.handle).raw
 
     override fun addLabel(message: MailboxMessage, label: String) {

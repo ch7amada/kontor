@@ -29,6 +29,7 @@ internal fun JdbcTransaction.applyExtraction(
             it[origin] = Origin.EMAIL.name
             it[createdAt] = now.toString()
             it[Transactions.emailId] = emailId
+            it[categoryId] = categoryForMerchant(line.merchant)
         }
     }
     BalanceSnapshots.insert {

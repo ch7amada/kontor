@@ -38,6 +38,10 @@ data class TransactionDto(
     val note: String? = null,
     val origin: Origin,
     val createdAt: Instant,
+    /** Null while uncategorized. */
+    val categoryId: Long? = null,
+    /** The Transaction Email this Transaction came from or was entered for (Review); null for plain manual Transactions. */
+    val emailId: Long? = null,
 )
 
 @Serializable
@@ -53,4 +57,24 @@ data class BackupStatusDto(
 
 /** `GET /api/status`: server health. Backup and Mailbox sections. */
 @Serializable
-data class StatusDto(val backup: BackupStatusDto, val mailbox: MailboxStatusDto = MailboxStatusDto())
+data class StatusDto(
+    val backup: BackupStatusDto,
+    val mailbox: MailboxStatusDto = MailboxStatusDto(),
+    /** A live check of the Mailbox connection; null while no Mailbox is configured. */
+    val mailboxConnection: MailboxConnectionDto? = null,
+)
+
+/** A Category (Kategorie). The list is flat; the id stays stable when it is renamed. */
+@Serializable
+data class CategoryDto(val id: Long, val name: String)
+
+/** Create or rename a Category (`POST /api/categories`, `PUT /api/categories/{id}`). */
+@Serializable
+data class CategoryRequest(val name: String)
+
+/**
+ * Edit a Transaction (`PUT /api/transactions/{id}`). Every field is applied as given:
+ * a null [categoryId] makes the Transaction uncategorized, a null or blank [note] removes the note.
+ */
+@Serializable
+data class UpdateTransactionRequest(val categoryId: Long? = null, val note: String? = null)
