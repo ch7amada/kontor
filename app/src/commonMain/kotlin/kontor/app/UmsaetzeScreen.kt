@@ -44,12 +44,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
 import kontor.shared.CategoryDto
 import kontor.shared.CreateTransactionRequest
+import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.Direction
 import kontor.shared.TransactionDto
@@ -59,35 +63,33 @@ import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
 import kontor.shared.groupByDay
 import kontor.shared.parseEuroCents
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+import kotlinx.serialization.builtins.ListSerializer
 import kotlin.time.Clock
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
-    var accounts by remember { mutableStateOf<List<AccountDto>>(emptyList()) }
-    var transactions by remember { mutableStateOf<List<TransactionDto>>(emptyList()) }
-    var loadError by remember { mutableStateOf(false) }
-    var categories by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    val layer = LocalDataLayer.current
+    val editsEnabled = LocalEditsEnabled.current
+    val accountsResource = rememberResource("api/accounts", ListSerializer(AccountDto.serializer()))
+    val transactionsResource = rememberResource("api/transactions", ListSerializer(TransactionDto.serializer()))
+    val transactionsState = transactionsResource.state
+    val accounts = accountsResource.state.valueOrNull.orEmpty()
+    val transactions = transactionsState.valueOrNull.orEmpty()
+    val categoriesResource = rememberResource("api/categories", ListSerializer(CategoryDto.serializer()))
+    val categories = categoriesResource.state.valueOrNull.orEmpty()
     var editing by remember { mutableStateOf<TransactionDto?>(null) }
     var adding by remember { mutableStateOf<Direction?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
 
-    suspend fun load() {
-        try {
-            accounts = api.accounts()
-            transactions = api.transactions()
-            categories = api.categories()
-            loadError = false
-        } catch (e: Exception) {
-            loadError = true
-        }
-    }
-    LaunchedEffect(api) { load() }
+    // Edits make no sense offline: close the menu if the server goes away while it is open.
+    LaunchedEffect(editsEnabled) { if (!editsEnabled) menuExpanded = false }
 
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val days = remember(transactions) { groupByDay(transactions) }
@@ -103,7 +105,11 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                 FloatingActionButtonMenu(
                     expanded = menuExpanded,
                     button = {
-                        ToggleFloatingActionButton(checked = menuExpanded, onCheckedChange = { menuExpanded = it }) {
+                        ToggleFloatingActionButton(
+                            checked = menuExpanded,
+                            onCheckedChange = { if (editsEnabled) menuExpanded = it },
+                            modifier = if (editsEnabled) Modifier else Modifier.alpha(0.38f).semantics { disabled() },
+                        ) {
                             Icon(if (checkedProgress > 0.5f) KontorIcons.Close else KontorIcons.Add, contentDescription = "Neuer Umsatz")
                         }
                     },
@@ -123,14 +129,17 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
         },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize()) {
-            if (loadError) {
+            OfflineMarker(transactionsState)
+            if (transactionsState is DataState.Unavailable) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { scope.launch { load() } }) { Text("Erneut versuchen") }
+                        Button(onClick = { scope.launch { transactionsResource.refresh(); accountsResource.refresh() } }) { Text("Erneut versuchen") }
                         if (onChangeServer != null) TextButton(onClick = onChangeServer) { Text("Server-Adresse ändern") }
                     }
                 }
+            } else if (transactionsState is DataState.Loading) {
+                Text("Lädt …", Modifier.padding(16.dp))
             } else if (transactions.isEmpty()) {
                 Text("Noch keine Umsätze.", Modifier.padding(16.dp))
             }
@@ -185,8 +194,8 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
             categories = categories,
             onDismiss = { editing = null },
             onSave = { request ->
-                api.updateTransaction(tx.id, request)
-                load()
+                layer.call { api.updateTransaction(tx.id, request) }
+                layer.refreshAll()
                 editing = null
             },
         )
@@ -198,8 +207,8 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                 initialDirection = direction,
                 onDismiss = { adding = null },
                 onSave = { request ->
-                    api.createTransaction(request)
-                    load()
+                    layer.call { api.createTransaction(request) }
+                    layer.refreshAll()
                     adding = null
                 },
             )
@@ -221,6 +230,7 @@ private fun UmsatzDetailsDialog(
     var categoryId by remember { mutableStateOf(tx.categoryId) }
     var note by remember { mutableStateOf(tx.note ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
+    val editsEnabled = LocalEditsEnabled.current
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -231,12 +241,12 @@ private fun UmsatzDetailsDialog(
                 Text("Kategorie", style = MaterialTheme.typography.titleSmall)
                 if (tx.suggested) Text("Vorschlag: Speichern bestätigt die Kategorie für diesen Händler.", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = categoryId == null, onClick = { categoryId = null }, label = { Text("Ohne Kategorie") })
+                    FilterChip(selected = categoryId == null, onClick = { categoryId = null }, enabled = editsEnabled, label = { Text("Ohne Kategorie") })
                     categories.forEach { category ->
-                        FilterChip(selected = categoryId == category.id, onClick = { categoryId = category.id }, label = { Text(category.name) })
+                        FilterChip(selected = categoryId == category.id, onClick = { categoryId = category.id }, enabled = editsEnabled, label = { Text(category.name) })
                     }
                 }
-                OutlinedTextField(note, { note = it }, label = { Text("Notiz") })
+                OutlinedTextField(note, { note = it }, label = { Text("Notiz") }, enabled = editsEnabled)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
@@ -245,11 +255,13 @@ private fun UmsatzDetailsDialog(
                 scope.launch {
                     try {
                         onSave(UpdateTransactionRequest(categoryId, note.trim().ifEmpty { null }))
-                    } catch (e: Exception) {
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
                         error = "Speichern fehlgeschlagen. Server erreichbar?"
                     }
                 }
-            }) { Text("Speichern") }
+            }, enabled = editsEnabled) { Text("Speichern") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
@@ -283,7 +295,9 @@ private fun NewUmsatzDialog(
         scope.launch {
             try {
                 onSave(CreateTransactionRequest(account.id, parsedDate!!, cents!!, direction, merchant.trim(), note.trim().ifEmpty { null }))
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 error = "Speichern fehlgeschlagen. Server erreichbar?"
             }
         }
@@ -306,7 +320,7 @@ private fun NewUmsatzDialog(
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit) { Text("Speichern") } },
+        confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }
