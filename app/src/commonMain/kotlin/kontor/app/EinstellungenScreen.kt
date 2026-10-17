@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
+import kontor.shared.CategoryDto
 import kontor.shared.Destination
 import kontor.shared.ImportRuleDto
 import kontor.shared.ImportRuleRequest
@@ -73,11 +74,15 @@ fun EinstellungenScreen(api: KontorApi) {
     var editing by remember { mutableStateOf<ImportRuleDto?>(null) }
     var adding by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<ImportRuleDto?>(null) }
+    var categories by remember { mutableStateOf<List<CategoryDto>>(emptyList()) }
+    var categoryDialog by remember { mutableStateOf<CategoryDialogState?>(null) }
+    var deletingCategory by remember { mutableStateOf<CategoryDto?>(null) }
 
     suspend fun load() {
         try {
             accounts = api.accounts()
             rules = api.importRules()
+            categories = api.categories()
             status = api.status().mailbox
             loadError = false
         } catch (e: Exception) {
@@ -149,6 +154,25 @@ fun EinstellungenScreen(api: KontorApi) {
             item {
                 Button(onClick = { adding = true }, enabled = accounts.isNotEmpty()) { Text("Importregel hinzufügen") }
             }
+            item { SectionTitle("Kategorien") }
+            if (categories.isEmpty() && !loadError) {
+                item { Text("Noch keine Kategorien.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(categories, key = { "category-${it.id}" }) { category ->
+                ListItem(
+                    headlineContent = { Text(category.name) },
+                    trailingContent = {
+                        Row {
+                            TextButton(onClick = { categoryDialog = CategoryDialogState.Rename(category) }) { Text("Umbenennen") }
+                            TextButton(onClick = { deletingCategory = category }) { Text("Löschen") }
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
+            item {
+                Button(onClick = { categoryDialog = CategoryDialogState.Add }) { Text("Kategorie hinzufügen") }
+            }
         }
     }
 
@@ -163,6 +187,43 @@ fun EinstellungenScreen(api: KontorApi) {
                 adding = false
                 editing = null
             },
+        )
+    }
+    categoryDialog?.let { state ->
+        CategoryNameDialog(
+            initial = (state as? CategoryDialogState.Rename)?.category?.name ?: "",
+            title = if (state is CategoryDialogState.Rename) "Kategorie umbenennen" else "Neue Kategorie",
+            existing = categories.filter { it.id != (state as? CategoryDialogState.Rename)?.category?.id }.map { it.name },
+            onDismiss = { categoryDialog = null },
+            onSave = { name ->
+                when (state) {
+                    is CategoryDialogState.Rename -> api.renameCategory(state.category.id, name)
+                    CategoryDialogState.Add -> api.createCategory(name)
+                }
+                load()
+                categoryDialog = null
+            },
+        )
+    }
+    deletingCategory?.let { category ->
+        AlertDialog(
+            onDismissRequest = { deletingCategory = null },
+            title = { Text("Kategorie „${category.name}“ löschen?") },
+            text = { Text("Zugeordnete Umsätze bleiben erhalten und sind danach ohne Kategorie.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            api.deleteCategory(category.id)
+                        } catch (e: Exception) {
+                            // The reload below shows whether it still exists.
+                        }
+                        load()
+                        deletingCategory = null
+                    }
+                }) { Text("Löschen") }
+            },
+            dismissButton = { TextButton(onClick = { deletingCategory = null }) { Text("Abbrechen") } },
         )
     }
     deleting?.let { rule ->
@@ -186,6 +247,54 @@ fun EinstellungenScreen(api: KontorApi) {
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Abbrechen") } },
         )
     }
+}
+
+private sealed interface CategoryDialogState {
+    data object Add : CategoryDialogState
+    data class Rename(val category: CategoryDto) : CategoryDialogState
+}
+
+@Composable
+private fun CategoryNameDialog(
+    initial: String,
+    title: String,
+    existing: List<String>,
+    onDismiss: () -> Unit,
+    onSave: suspend (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun submit() {
+        val trimmed = name.trim()
+        error = when {
+            trimmed.isEmpty() -> "Name fehlt."
+            existing.any { it.equals(trimmed, ignoreCase = true) } -> "Diese Kategorie gibt es schon."
+            else -> null
+        }
+        if (error != null) return
+        scope.launch {
+            try {
+                onSave(trimmed)
+            } catch (e: Exception) {
+                error = "Speichern fehlgeschlagen. Server erreichbar?"
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = { TextButton(onClick = ::submit) { Text("Speichern") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }
 
 @Composable
