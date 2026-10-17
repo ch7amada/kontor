@@ -9,8 +9,12 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
+import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.testing.testApplication
 import kontor.shared.AccountDto
 import kontor.shared.Direction
+import kontor.shared.MailboxStatusDto
 import kontor.shared.ImportRuleDto
 import kontor.shared.ImportRuleRequest
 import kontor.shared.Origin
@@ -18,11 +22,13 @@ import kontor.shared.PullResultDto
 import kontor.shared.SelectorType
 import kontor.shared.StatusDto
 import kontor.shared.TransactionDto
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -127,5 +133,256 @@ class PullApiTest {
         pull()
 
         assertEquals(listOf("Café Beispiel" to -450L), booked())
+    }
+
+    // --- never twice -------------------------------------------------------------------------------------------
+
+    @Test
+    fun repeatedPullsImportAnEmailOnce() = kontorTest {
+        rule()
+        mailbox.add("netto-single", arrived, labels = setOf(label))
+
+        assertEquals(1, pull().newEmails)
+        assertEquals(PullResultDto(), pull())
+        assertEquals(PullResultDto(), pull())
+
+        assertEquals(1, transactions().size)
+    }
+
+    @Test
+    fun overlappingRulesImportAnEmailOnceOnTheFirstRulesAccount() = kontorTest {
+        val giro = giro()
+        val bargeld = accounts().single { it.name == "Bargeld" }
+        rule(SelectorType.LABEL, label, giro.id)
+        rule(SelectorType.SENDER, "Kontowecker@Sparkasse.de", bargeld.id)
+        mailbox.add("netto-single", arrived, labels = setOf(label))
+
+        val result = pull()
+
+        assertEquals(PullResultDto(newEmails = 1, transactions = 1), result)
+        assertEquals(giro.id, transactions().single().accountId)
+    }
+
+    @Test
+    fun concurrentPullsNeverImportTheSameEmailTwice() = kontorTest {
+        rule()
+        rule(SelectorType.SENDER, "kontowecker@sparkasse.de")
+        mailbox.add("netto-single", arrived, labels = setOf(label))
+        mailbox.add("multi-line", arrived, labels = setOf(label))
+        mailbox.listDelayMillis = 50
+
+        val results = coroutineScope {
+            (1..4).map { async(Dispatchers.Default) { pull() } }.awaitAll()
+        }
+
+        assertEquals(2, results.sumOf { it.newEmails })
+        assertEquals(4, results.sumOf { it.transactions })
+        assertEquals(4, transactions().size)
+    }
+
+    @Test
+    fun deletingARuleKeepsItsTransactionsAndItsEmailsAreNotImportedAgain() = kontorTest {
+        val first = rule()
+        mailbox.add("netto-single", arrived, labels = setOf(label))
+        pull()
+
+        assertEquals(HttpStatusCode.NoContent, client.delete("/api/import-rules/${first.id}").status)
+        assertEquals(1, transactions().size)
+
+        rule()
+        assertEquals(PullResultDto(), pull())
+        assertEquals(1, transactions().size)
+    }
+
+    // --- DKIM --------------------------------------------------------------------------------------------------
+
+    @Test
+    fun emailWithoutDkimPassForTheBanksDomainIsSkippedNotImportedNotLabelled() = kontorTest {
+        rule()
+        val none = mailbox.add("netto-single", arrived, labels = setOf(label), dkimPass = emptySet())
+        val forged = mailbox.add("multi-line", arrived, labels = setOf(label), dkimPass = setOf("evil.example"))
+
+        val result = pull()
+
+        assertEquals(PullResultDto(skippedDkim = 2), result)
+        assertEquals(emptyList(), transactions())
+        assertEquals(setOf(label), mailbox.labelsOf(none))
+        assertEquals(setOf(label), mailbox.labelsOf(forged))
+    }
+
+    @Test
+    fun onlyEmailsThatPassDkimForTheBanksDomainAreImported() = kontorTest {
+        rule()
+        mailbox.add("netto-single", arrived, labels = setOf(label), dkimPass = setOf("sparkasse.de", "gmail.com"))
+        mailbox.add("multi-line", arrived, labels = setOf(label), dkimPass = setOf("SPARKASSE.DE"))
+        mailbox.add("income", arrived, labels = setOf(label), dkimPass = setOf("gmail.com"))
+
+        val result = pull()
+
+        assertEquals(PullResultDto(newEmails = 2, transactions = 4, skippedDkim = 1), result)
+    }
+
+    // --- labels ------------------------------------------------------------------------------------------------
+
+    @Test
+    fun processedEmailsGetTheImportedLabelAndKeepTheirOthers() = kontorTest {
+        rule()
+        val ok = mailbox.add("netto-single", arrived, labels = setOf(label, "Wichtig"))
+        val unreadable = mailbox.add("missing-saldo", arrived, labels = setOf(label, "Sonstiges"))
+
+        pull()
+
+        assertEquals(setOf(label, "Wichtig", "Kontor/Imported"), mailbox.labelsOf(ok))
+        assertEquals(setOf(label, "Sonstiges", "Kontor/Imported"), mailbox.labelsOf(unreadable))
+    }
+
+    // --- rules and Backfill ------------------------------------------------------------------------------------
+
+    @Test
+    fun aNewRuleBackfillsOnlyEmailsOnOrAfterItsStartDate() = kontorTest {
+        rule(start = LocalDate(2026, 3, 10))
+        mailbox.add("netto-single", Instant.parse("2026-03-09T22:00:00Z"), labels = setOf(label)) // 23:00 on the 9th in Berlin
+        mailbox.add("multi-line", Instant.parse("2026-03-09T23:00:00Z"), labels = setOf(label)) // 00:00 on the 10th
+        mailbox.add("income", Instant.parse("2026-03-12T10:00:00Z"), labels = setOf(label))
+
+        val result = pull()
+
+        assertEquals(PullResultDto(newEmails = 2, transactions = 4), result)
+        assertEquals(setOf(LocalDate(2026, 3, 10), LocalDate(2026, 3, 12)), transactions().map { it.date }.toSet())
+    }
+
+    @Test
+    fun movingTheStartDateBackBackfillsTheOlderEmailsOnTheNextPull() = kontorTest {
+        val rule = rule(start = LocalDate(2026, 3, 10))
+        mailbox.add("netto-single", Instant.parse("2026-03-05T10:00:00Z"), labels = setOf(label))
+        mailbox.add("income", Instant.parse("2026-03-12T10:00:00Z"), labels = setOf(label))
+        assertEquals(1, pull().newEmails)
+
+        client.put("/api/import-rules/${rule.id}") {
+            contentType(ContentType.Application.Json)
+            setBody(ImportRuleRequest(rule.selectorType, rule.selector, rule.accountId, LocalDate(2026, 3, 1)))
+        }
+
+        assertEquals(PullResultDto(newEmails = 1, transactions = 1), pull())
+        assertEquals(2, transactions().size)
+    }
+
+    @Test
+    fun aSenderRuleImportsEmailsFromThatSenderOnly() = kontorTest {
+        rule(SelectorType.SENDER, "kontowecker@sparkasse.de")
+        mailbox.add("netto-single", arrived)
+        mailbox.add("income", arrived, from = "someone@else.example")
+
+        val result = pull()
+
+        assertEquals(PullResultDto(newEmails = 1, transactions = 1), result)
+        assertEquals("Markt Beispiel", transactions().single().merchant)
+    }
+
+    // --- unreadable --------------------------------------------------------------------------------------------
+
+    @Test
+    fun anEmailWithAnUnreadableLineCreatesNoTransactionsAtAll() = kontorTest {
+        rule()
+        mailbox.add("unreadable-line", arrived, labels = setOf(label))
+
+        val result = pull()
+
+        assertEquals(PullResultDto(newEmails = 1, unreadable = 1), result)
+        assertEquals(emptyList(), transactions())
+        assertEquals(1, status().mailbox.reviewCount)
+    }
+
+    @Test
+    fun anEmailWithoutSaldoIsUnreadable() = kontorTest {
+        rule()
+        mailbox.add("missing-saldo", arrived, labels = setOf(label))
+
+        assertEquals(PullResultDto(newEmails = 1, unreadable = 1), pull())
+        assertEquals(emptyList(), transactions())
+    }
+
+    @Test
+    fun anEmailInAnotherFormatIsUnreadable() = kontorTest {
+        rule()
+        mailbox.add("not-kontowecker", arrived, labels = setOf(label))
+
+        assertEquals(PullResultDto(newEmails = 1, unreadable = 1), pull())
+        assertEquals(emptyList(), transactions())
+    }
+
+    @Test
+    fun anUnreadableEmailDoesNotReturnOnLaterPullsAndDoesNotBlockReadableOnes() = kontorTest {
+        rule()
+        mailbox.add("unreadable-line", arrived, labels = setOf(label))
+        mailbox.add("netto-single", arrived, labels = setOf(label))
+
+        assertEquals(PullResultDto(newEmails = 2, transactions = 1, unreadable = 1), pull())
+        assertEquals(PullResultDto(), pull())
+        assertEquals(1, transactions().size)
+        assertEquals(1, status().mailbox.reviewCount)
+    }
+
+    // --- schedule, status --------------------------------------------------------------------------------------
+
+    private suspend fun await(what: String, until: suspend () -> Boolean) {
+        repeat(600) {
+            if (until()) return
+            delay(10.milliseconds)
+        }
+        throw AssertionError("Timed out waiting for: $what")
+    }
+
+    @Test
+    fun theServerPullsOnItsOwnEveryFifteenMinutes() {
+        val clock = TestClock(Instant.parse("2026-03-14T09:30:00Z"))
+        kontorTest(clock, PullSchedule(interval = 15.minutes, pollInterval = 5.milliseconds)) {
+            rule()
+            await("the startup Pull") { status().mailbox.lastPullAt == clock.now }
+            mailbox.add("netto-single", arrived, labels = setOf(label))
+
+            clock.now = Instant.parse("2026-03-14T09:44:00Z")
+            delay(150.milliseconds)
+            assertEquals(emptyList(), transactions())
+
+            clock.now = Instant.parse("2026-03-14T09:45:00Z")
+            await("the scheduled Pull") { transactions().size == 1 }
+            await("its status") { status().mailbox.lastPullAt == clock.now }
+        }
+    }
+
+    @Test
+    fun statusShowsLastPullAndFailuresOfTheMailbox() = kontorTest {
+        rule()
+        assertEquals(MailboxStatusDto(configured = true), status().mailbox)
+
+        pull()
+        assertEquals(MailboxStatusDto(configured = true, lastPullAt = clock.now), status().mailbox)
+
+        clock.now = Instant.parse("2026-03-14T10:00:00Z")
+        mailbox.failure = IllegalStateException("IMAP login failed")
+        assertEquals(PullResultDto(), pull())
+        val failed = status().mailbox
+        assertEquals(clock.now, failed.lastPullAt)
+        assertTrue("IMAP login failed" in failed.lastError.orEmpty())
+
+        mailbox.failure = null
+        pull()
+        assertNull(status().mailbox.lastError)
+    }
+
+    @Test
+    fun pullAnswers503WhileNoMailboxIsConfigured() {
+        val dbFile = Files.createTempFile("kontor-test", ".db")
+        try {
+            testApplication {
+                application { kontorModule(openDatabase(dbFile.toString())) }
+                val client = createClient { install(ContentNegotiation) { json() } }
+                assertEquals(HttpStatusCode.ServiceUnavailable, client.post("/api/pull").status)
+                assertEquals(MailboxStatusDto(configured = false), client.get("/api/status").body<StatusDto>().mailbox)
+            }
+        } finally {
+            Files.deleteIfExists(dbFile)
+        }
     }
 }
