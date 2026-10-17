@@ -1,6 +1,7 @@
 package kontor.server
 
 import kontor.shared.BackupStatusDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -60,8 +61,30 @@ class BackupJob(private val config: BackupConfig, private val clock: Clock) {
         if (local.time < config.at) return
         val target = config.dir.resolve("$PREFIX${local.date}$SUFFIX")
         if (Files.exists(target)) return
-        withContext(Dispatchers.IO) { backUp(target) }
-        status = status.copy(lastSuccessAt = now)
+        status.lastErrorAt?.let { if (now - it < config.retryAfter) return }
+        try {
+            withContext(Dispatchers.IO) {
+                backUp(target)
+                prune()
+            }
+            log.info("Database backup written to {}", target)
+            status = BackupStatusDto(lastSuccessAt = now)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.error("Database backup to {} failed", target, e)
+            status = status.copy(lastErrorAt = now, lastError = e.message ?: e::class.simpleName)
+        }
+    }
+
+    /** Deletes all but the newest [BackupConfig.keep] backups; the date in the name sorts chronologically. */
+    private fun prune() {
+        Files.list(config.dir).use { files ->
+            files.filter { val n = it.fileName.toString(); n.startsWith(PREFIX) && n.endsWith(SUFFIX) }
+                .sorted(Comparator.reverseOrder())
+                .skip(config.keep.toLong())
+                .forEach(Files::delete)
+        }
     }
 
     /** Writes a consistent snapshot with `VACUUM INTO`, safe while the server keeps writing. */

@@ -87,4 +87,75 @@ class BackupApiTest {
         assertNull(s.backup.lastError)
         assertEquals(listOf("kontor-backup-2026-03-14.db"), volume.backups())
     }
+
+    @Test
+    fun backupRestoresByReplacingTheDatabaseFile() {
+        val restored = Files.createTempFile("kontor-restored", ".db")
+        try {
+            volumeTest(beforeNightly) { volume ->
+                addCash("Bäckerei Schmidt")
+                clock.now = afterNightly
+                awaitStatus("backup success") { it.backup.lastSuccessAt != null }
+                volume.resolve("kontor-backup-2026-03-14.db").copyTo(restored, overwrite = true)
+            }
+            runServer(restored) {
+                assertEquals(
+                    listOf("Bäckerei Schmidt"),
+                    client.get("/api/transactions").body<List<TransactionDto>>().map { it.merchant },
+                )
+            }
+        } finally {
+            Files.deleteIfExists(restored)
+        }
+    }
+
+    @Test
+    fun onlyTheLastSevenBackupsAreKept() = volumeTest(beforeNightly) { volume ->
+        addCash("Bäckerei Schmidt")
+        for (day in 14..22) {
+            val at = Instant.parse("2026-03-${day}T04:00:00Z")
+            clock.now = at
+            awaitStatus("backup of day $day") { it.backup.lastSuccessAt == at }
+        }
+        assertEquals((16..22).map { "kontor-backup-2026-03-$it.db" }, volume.backups())
+    }
+
+    @Test
+    fun backupRunsOnlyOncePerNight() = volumeTest(afterNightly) { volume ->
+        val first = awaitStatus("first backup") { it.backup.lastSuccessAt != null }
+        clock.now = afterNightly + 2.hours
+        withContext(Dispatchers.Default) { delay(100) }
+        assertEquals(first, status())
+        assertEquals(1, volume.backups().size)
+    }
+
+    @Test
+    fun failedBackupIsVisibleInStatusAndClearedByNextSuccess() {
+        val volume = Files.createTempDirectory("kontor-volume")
+        try {
+            val missing = volume.resolve("not-mounted")
+            val db = volume.resolve("kontor.db")
+            val config = BackupConfig(db.toString(), missing, pollInterval = 5.milliseconds)
+            runServer(db, TestClock(afterNightly), config) {
+                val failed = awaitStatus("backup failure") { it.backup.lastError != null }
+                assertNull(failed.backup.lastSuccessAt)
+                assertEquals(afterNightly, failed.backup.lastErrorAt)
+                assertTrue(failed.backup.lastError!!.isNotBlank())
+
+                Files.createDirectory(missing)
+                clock.now = afterNightly + 2.hours
+                val ok = awaitStatus("backup success") { it.backup.lastSuccessAt != null }
+                assertNull(ok.backup.lastError)
+                assertNotNull(ok.backup.lastSuccessAt)
+                assertEquals(1, missing.backups().size)
+            }
+        } finally {
+            volume.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun statusWithoutBackupConfiguredReportsNothing() = kontorTest {
+        assertEquals(StatusDto(BackupStatusDto()), status())
+    }
 }
