@@ -26,7 +26,7 @@ import org.jetbrains.exposed.v1.jdbc.upsert
 
 /**
  * The Category a new Transaction of [merchant] starts with: its Merchant Category, or null (uncategorized).
- * The one place that decides this; ticket #9 (Category Suggestion) extends it for Merchants without one.
+ * The one place that decides this. A Merchant without one starts uncategorized and is queued for a Category Suggestion (see `Suggestions.kt`).
  */
 internal fun JdbcTransaction.categoryForMerchant(merchant: String): Long? =
     MerchantCategories.selectAll().where { MerchantCategories.merchant eq merchant }
@@ -84,7 +84,8 @@ fun Route.categoryRoutes(db: Database) {
     delete("/categories/{id}") {
         val id = call.parameters["id"]?.toLongOrNull() ?: return@delete call.respondError(HttpStatusCode.NotFound, "Kategorie nicht gefunden")
         val removed = transaction(db) {
-            Transactions.update({ Transactions.categoryId eq id }) { it[categoryId] = null }
+            // A deleted Category also takes the Vorschläge for it with it: those Transactions are simply uncategorized.
+            Transactions.update({ Transactions.categoryId eq id }) { it[categoryId] = null; it[suggestion] = null }
             MerchantCategories.deleteWhere { MerchantCategories.categoryId eq id }
             Categories.deleteWhere { Categories.id eq id }
         }

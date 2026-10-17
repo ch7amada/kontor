@@ -42,6 +42,8 @@ data class TransactionDto(
     val categoryId: Long? = null,
     /** The Transaction Email this Transaction came from or was entered for (Review); null for plain manual Transactions. */
     val emailId: Long? = null,
+    /** True while [categoryId] is an unconfirmed Category Suggestion ("Vorschlag"); cleared when the owner confirms or changes it. */
+    val suggested: Boolean = false,
 )
 
 @Serializable
@@ -62,6 +64,14 @@ data class StatusDto(
     val mailbox: MailboxStatusDto = MailboxStatusDto(),
     /** A live check of the Mailbox connection; null while no Mailbox is configured. */
     val mailboxConnection: MailboxConnectionDto? = null,
+    /** Merchants still waiting for a Category Suggestion (queued, in flight or waiting for a retry). 0 while no Suggester is configured. */
+    val suggestionsPending: Int = 0,
+    /** Transactions carrying an unconfirmed Vorschlag (what `GET /api/suggestions` lists). */
+    val suggestionsUnconfirmed: Int = 0,
+    /** Why the last suggestion attempt failed, in German; null while the Suggester works. Cleared by the next success. */
+    val suggestionsError: String? = null,
+    /** When the earliest failed suggestion is tried again; null when none is waiting for a retry. */
+    val suggestionsRetryAt: Instant? = null,
 )
 
 /** A Category (Kategorie). The list is flat; the id stays stable when it is renamed. */
@@ -78,3 +88,7 @@ data class CategoryRequest(val name: String)
  */
 @Serializable
 data class UpdateTransactionRequest(val categoryId: Long? = null, val note: String? = null)
+
+/** Confirm or change a Vorschlag (`POST /api/suggestions/{transactionId}/confirm`): [categoryId] becomes the Transaction's Category and the Merchant Category. */
+@Serializable
+data class ConfirmSuggestionRequest(val categoryId: Long)

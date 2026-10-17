@@ -7,6 +7,7 @@ import io.ktor.server.testing.testApplication
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.time.Clock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 
 /** A clock the test moves by hand. */
@@ -14,7 +15,7 @@ class TestClock(var now: Instant) : Clock {
     override fun now(): Instant = now
 }
 
-class TestKontor(val client: HttpClient, val clock: TestClock, val mailbox: FakeMailbox)
+class TestKontor(val client: HttpClient, val clock: TestClock, val mailbox: FakeMailbox, val suggester: FakeSuggester)
 
 /** Runs the real Ktor application in-process on [dbFile], with a controllable clock and a fake Mailbox. */
 fun runServer(
@@ -23,11 +24,17 @@ fun runServer(
     backup: BackupConfig? = null,
     mailbox: FakeMailbox = FakeMailbox(),
     pullSchedule: PullSchedule? = null,
+    suggester: FakeSuggester = FakeSuggester(),
     block: suspend TestKontor.() -> Unit,
 ) = testApplication {
-    application { kontorModule(openDatabase(dbFile.toString()), clock, backup, mailbox, pullSchedule) }
+    application {
+        kontorModule(
+            openDatabase(dbFile.toString()), clock, backup, mailbox, pullSchedule,
+            suggester = suggester, suggestionSchedule = SuggestionSchedule(pollInterval = 5.milliseconds),
+        )
+    }
     val client = createClient { install(ContentNegotiation) { json() } }
-    TestKontor(client, clock, mailbox).block()
+    TestKontor(client, clock, mailbox, suggester).block()
 }
 
 /** [runServer] on a fresh temporary SQLite database. */

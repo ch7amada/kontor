@@ -40,6 +40,7 @@ import kotlin.time.Instant
 /**
  * @param mailbox the Mailbox to Pull from; null while none is configured (Pulls then answer 503).
  * @param pullSchedule when to Pull by itself; null for no scheduled Pulls (on demand only).
+ * @param suggester the Category Suggester; null while none is configured (nothing is suggested, Transactions stay uncategorized).
  */
 fun Application.kontorModule(
     db: Database,
@@ -47,11 +48,14 @@ fun Application.kontorModule(
     backup: BackupConfig? = null,
     mailbox: Mailbox? = null,
     pullSchedule: PullSchedule? = null,
+    suggester: CategorySuggester? = null,
+    suggestionSchedule: SuggestionSchedule = SuggestionSchedule(),
 ) {
     val backupJob = backup?.let { BackupJob(it, clock).also { job -> job.start(this) } }
     install(ContentNegotiation) { json() }
     val pulls = mailbox?.let { PullService(db, it, clock) }
     if (pulls != null && pullSchedule != null) pulls.startSchedule(this, pullSchedule)
+    val suggestions = SuggestionService(db, suggester, clock, suggestionSchedule).also { it.start(this) }
     install(StatusPages) {
         exception<BadRequestException> { call, _ ->
             call.respond(HttpStatusCode.BadRequest, ApiError("Ungültige Anfrage"))
@@ -60,17 +64,23 @@ fun Application.kontorModule(
     routing {
         route("/api") {
             get("/status") {
+                val suggestionStatus = suggestions.status()
                 call.respond(
                     StatusDto(
                         backup = backupJob?.status ?: BackupStatusDto(),
                         mailbox = pulls?.status() ?: MailboxStatusDto(reviewCount = reviewCount(db)),
                         mailboxConnection = pulls?.connection(),
+                        suggestionsPending = suggestionStatus.pending,
+                        suggestionsUnconfirmed = suggestionStatus.unconfirmed,
+                        suggestionsError = suggestionStatus.error,
+                        suggestionsRetryAt = suggestionStatus.retryAt,
                     ),
                 )
             }
             importRuleRoutes(db)
             reviewRoutes(db, clock)
             categoryRoutes(db)
+            suggestionRoutes(db)
             gapRoutes(db, clock)
             post("/pull") {
                 if (pulls == null) return@post call.respondError(HttpStatusCode.ServiceUnavailable, "Kein Postfach konfiguriert")
@@ -101,10 +111,8 @@ fun Application.kontorModule(
                         it[categoryId] = request.categoryId
                         it[note] = request.note?.trim()?.takeIf { n -> n.isNotEmpty() }
                     }
-                    // Only a changed Category teaches the Merchant Category; a note-only save must not undo a later choice.
-                    if (request.categoryId != null && request.categoryId != current[Transactions.categoryId]) {
-                        rememberMerchantCategory(current[Transactions.merchant], request.categoryId!!)
-                    }
+                    // Only a changed Category (or confirming a Vorschlag) teaches the Merchant Category; a note-only save must not undo a later choice.
+                    recordOwnerCategory(current, request.categoryId)
                     HttpStatusCode.OK to Transactions.selectAll().where { Transactions.id eq id }.single().toDto()
                 }
                 val (status, body) = outcome
@@ -155,5 +163,6 @@ internal fun ResultRow.toDto(): TransactionDto {
         createdAt = Instant.parse(this[Transactions.createdAt]),
         categoryId = this[Transactions.categoryId],
         emailId = this[Transactions.emailId],
+        suggested = this[Transactions.suggestion] == SUGGESTION_APPLIED,
     )
 }

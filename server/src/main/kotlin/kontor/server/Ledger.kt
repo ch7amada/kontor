@@ -21,6 +21,7 @@ internal fun JdbcTransaction.applyExtraction(
     now: Instant,
 ) {
     extraction.lines.forEach { line ->
+        val merchantCategory = categoryForMerchant(line.merchant)
         Transactions.insert {
             it[Transactions.accountId] = accountId
             it[Transactions.date] = date.toString()
@@ -29,7 +30,8 @@ internal fun JdbcTransaction.applyExtraction(
             it[origin] = Origin.EMAIL.name
             it[createdAt] = now.toString()
             it[Transactions.emailId] = emailId
-            it[categoryId] = categoryForMerchant(line.merchant)
+            it[categoryId] = merchantCategory
+            it[suggestion] = if (merchantCategory == null) SUGGESTION_PENDING else null
         }
     }
     BalanceSnapshots.insert {
