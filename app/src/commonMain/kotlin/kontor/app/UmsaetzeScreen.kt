@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -52,17 +55,23 @@ import kontor.shared.CategoryDto
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.Destination
 import kontor.shared.Direction
+import kontor.shared.Origin
 import kontor.shared.TransactionDto
 import kontor.shared.UpdateTransactionRequest
 import kontor.shared.formatDayLabel
 import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
+import kontor.shared.formatMonthLabel
+import kontor.shared.monthKey
+import kontor.shared.parseGermanOrIsoDate
 import kontor.shared.groupByDay
 import kontor.shared.parseEuroCents
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+import kotlin.math.abs
 import kotlin.time.Clock
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
@@ -76,18 +85,30 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     var editing by remember { mutableStateOf<TransactionDto?>(null) }
     var adding by remember { mutableStateOf<Direction?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf("") }
+    var monthFilter by remember { mutableStateOf<String?>(null) }
+    var categoryFilter by remember { mutableStateOf<Long?>(null) }
+    var accountFilter by remember { mutableStateOf<Long?>(null) }
+    // Months the month filter offers: every month seen in a loaded list, so picking one does not remove the others.
+    var knownMonths by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val filtered = query.isNotBlank() || monthFilter != null || categoryFilter != null || accountFilter != null
 
     suspend fun load() {
         try {
             accounts = api.accounts()
-            transactions = api.transactions()
+            transactions = api.transactions(monthFilter, categoryFilter, accountFilter, query)
             categories = api.categories()
+            knownMonths = knownMonths + transactions.map { monthKey(it.date) }
             loadError = false
         } catch (e: Exception) {
             loadError = true
         }
     }
-    LaunchedEffect(api) { load() }
+    // Reloads when a filter changes; typing waits for a short pause so not every keystroke asks the server.
+    LaunchedEffect(api, query, monthFilter, categoryFilter, accountFilter) {
+        if (query.isNotEmpty()) delay(250)
+        load()
+    }
 
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val days = remember(transactions) { groupByDay(transactions) }
@@ -131,11 +152,56 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                         if (onChangeServer != null) TextButton(onClick = onChangeServer) { Text("Server-Adresse ändern") }
                     }
                 }
-            } else if (transactions.isEmpty()) {
-                Text("Noch keine Umsätze.", Modifier.padding(16.dp))
             }
             // Bottom padding keeps the last Umsatz clear of the FAB.
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+                item(key = "filters") {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            query,
+                            { query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Suchen (Händler, Notiz)") },
+                            singleLine = true,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterDropdown(
+                                label = "Kategorie",
+                                allLabel = "Alle Kategorien",
+                                options = categories.map { it.id to it.name },
+                                selected = categoryFilter,
+                                onSelect = { categoryFilter = it },
+                            )
+                            FilterDropdown(
+                                label = "Monat",
+                                allLabel = "Alle Monate",
+                                options = knownMonths.sortedDescending().map { it to formatMonthLabel(it) },
+                                selected = monthFilter,
+                                onSelect = { monthFilter = it },
+                            )
+                            FilterDropdown(
+                                label = "Konto",
+                                allLabel = "Alle Konten",
+                                options = accounts.map { it.id to it.name },
+                                selected = accountFilter,
+                                onSelect = { accountFilter = it },
+                            )
+                            if (filtered) {
+                                TextButton(onClick = { query = ""; monthFilter = null; categoryFilter = null; accountFilter = null }) {
+                                    Text("Zurücksetzen")
+                                }
+                            }
+                        }
+                    }
+                }
+                if (transactions.isEmpty() && !loadError) {
+                    item(key = "empty") {
+                        Text(
+                            if (filtered) "Keine Umsätze für diese Auswahl." else "Noch keine Umsätze.",
+                            Modifier.padding(16.dp),
+                        )
+                    }
+                }
                 days.forEach { day ->
                     stickyHeader(key = "day-${day.date}") {
                         Text(
@@ -176,13 +242,18 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     }
 
     editing?.let { tx ->
-        UmsatzDetailsDialog(
+        UmsatzDialog(
             tx = tx,
-            accountName = accounts.firstOrNull { it.id == tx.accountId }?.name,
+            accounts = accounts,
             categories = categories,
             onDismiss = { editing = null },
             onSave = { request ->
                 api.updateTransaction(tx.id, request)
+                load()
+                editing = null
+            },
+            onDelete = {
+                api.deleteTransaction(tx.id)
                 load()
                 editing = null
             },
@@ -204,27 +275,111 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     }
 }
 
-/** Details of one Umsatz: pick its Kategorie and edit the Notiz. */
+/** A filter chip that opens a menu of [options]; "alle" ([allLabel]) clears it. */
+@Composable
+private fun <T> FilterDropdown(label: String, allLabel: String, options: List<Pair<T, String>>, selected: T?, onSelect: (T?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilterChip(
+            selected = selected != null,
+            onClick = { open = true },
+            label = { Text(options.firstOrNull { it.first == selected }?.second ?: label) },
+            trailingIcon = { Icon(KontorIcons.ArrowDropDown, contentDescription = null) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text(allLabel) }, onClick = { onSelect(null); open = false })
+            options.forEach { (value, text) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(value); open = false })
+            }
+        }
+    }
+}
+
+/**
+ * One Umsatz: Kategorie and Notiz can always be changed. Betrag, Datum, Händler and Konto only on a manual one; on an
+ * imported one they are shown disabled, as the server rejects changing them. Delete asks for confirmation first.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UmsatzDetailsDialog(
+private fun UmsatzDialog(
     tx: TransactionDto,
-    accountName: String?,
+    accounts: List<AccountDto>,
     categories: List<CategoryDto>,
     onDismiss: () -> Unit,
     onSave: suspend (UpdateTransactionRequest) -> Unit,
+    onDelete: suspend () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val imported = tx.origin == Origin.EMAIL
     var categoryId by remember { mutableStateOf(tx.categoryId) }
     var note by remember { mutableStateOf(tx.note ?: "") }
+    var direction by remember { mutableStateOf(tx.direction) }
+    var amount by remember { mutableStateOf(formatEuro(abs(tx.amountCents)).removeSuffix(" €")) }
+    var merchant by remember { mutableStateOf(tx.merchant) }
+    var date by remember { mutableStateOf(formatGermanDate(tx.date)) }
+    var accountId by remember { mutableStateOf(tx.accountId) }
     var error by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    fun fail(e: Exception, fallback: String) {
+        scope.launch { error = serverMessage(e) ?: fallback }
+    }
+
+    fun submit() {
+        val categoryPart = UpdateTransactionRequest(categoryId = categoryId, clearCategory = categoryId == null, note = note.trim())
+        if (imported) {
+            scope.launch {
+                try {
+                    onSave(categoryPart)
+                } catch (e: Exception) {
+                    fail(e, "Speichern fehlgeschlagen. Server erreichbar?")
+                }
+            }
+            return
+        }
+        val parsedDate = parseGermanOrIsoDate(date)
+        val cents = parseEuroCents(amount)
+        error = when {
+            parsedDate == null -> "Datum bitte als TT.MM.JJJJ eingeben."
+            cents == null || cents == 0L -> "Betrag bitte als Zahl eingeben, z. B. 12,50."
+            merchant.isBlank() -> "Händler fehlt."
+            else -> null
+        }
+        if (error != null) return
+        scope.launch {
+            try {
+                onSave(categoryPart.copy(accountId = accountId, date = parsedDate, amountCents = cents, direction = direction, merchant = merchant.trim()))
+            } catch (e: Exception) {
+                fail(e, "Speichern fehlgeschlagen. Server erreichbar?")
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tx.merchant) },
+        title = { Text(if (imported) "Umsatz" else "Umsatz bearbeiten") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(listOfNotNull(formatEuro(tx.amountCents), accountName, formatGermanDate(tx.date)).joinToString(" · "))
+                if (imported) {
+                    Text(
+                        "Importierter Umsatz: Betrag, Datum, Händler und Konto stammen aus der Bank-E-Mail und sind gesperrt. Kategorie und Notiz lassen sich ändern.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = direction == Direction.OUT, onClick = { direction = Direction.OUT }, enabled = !imported, label = { Text("Ausgabe") })
+                    FilterChip(selected = direction == Direction.IN, onClick = { direction = Direction.IN }, enabled = !imported, label = { Text("Einnahme") })
+                }
+                OutlinedTextField(amount, { amount = it }, enabled = !imported, label = { Text("Betrag (EUR)") }, singleLine = true)
+                OutlinedTextField(merchant, { merchant = it }, enabled = !imported, label = { Text("Händler") }, singleLine = true)
+                OutlinedTextField(date, { date = it }, enabled = !imported, label = { Text("Datum") }, singleLine = true)
+                Text("Konto", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    accounts.forEach { account ->
+                        FilterChip(selected = accountId == account.id, onClick = { accountId = account.id }, enabled = !imported, label = { Text(account.name) })
+                    }
+                }
                 Text("Kategorie", style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = categoryId == null, onClick = { categoryId = null }, label = { Text("Ohne Kategorie") })
@@ -234,21 +389,40 @@ private fun UmsatzDetailsDialog(
                 }
                 OutlinedTextField(note, { note = it }, label = { Text("Notiz") })
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = { confirmDelete = true }) {
+                    Text("Umsatz löschen", color = MaterialTheme.colorScheme.error)
+                }
             }
         },
-        confirmButton = {
-            TextButton(onClick = {
-                scope.launch {
-                    try {
-                        onSave(UpdateTransactionRequest(categoryId, note.trim().ifEmpty { null }))
-                    } catch (e: Exception) {
-                        error = "Speichern fehlgeschlagen. Server erreichbar?"
-                    }
-                }
-            }) { Text("Speichern") }
-        },
+        confirmButton = { TextButton(onClick = ::submit) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Umsatz löschen?") },
+            text = {
+                Text(
+                    if (imported) "„${tx.merchant}“ wird dauerhaft gelöscht und kommt auch bei späteren Abrufen nicht zurück."
+                    else "„${tx.merchant}“ wird dauerhaft gelöscht.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            onDelete()
+                        } catch (e: Exception) {
+                            confirmDelete = false
+                            fail(e, "Löschen fehlgeschlagen. Server erreichbar?")
+                        }
+                    }
+                }) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
+        )
+    }
 }
 
 @Composable
