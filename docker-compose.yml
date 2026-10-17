@@ -14,11 +14,49 @@ services:
       # Only for a provider other than Gmail (default imap.gmail.com, port 993, TLS):
       KONTOR_MAILBOX_HOST: ${KONTOR_MAILBOX_HOST:-}
       KONTOR_MAILBOX_PORT: ${KONTOR_MAILBOX_PORT:-}
+      # The Category Suggester (ADR-0005): Ollama on the compose network, not reachable from outside it.
+      KONTOR_OLLAMA_URL: http://ollama:11434
+      KONTOR_OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:e2b-it-q4_K_M}
     ports:
       # Bound to the Tailscale address only, never to 0.0.0.0. Set KONTOR_BIND_ADDR in .env.
       - "${KONTOR_BIND_ADDR:?set KONTOR_BIND_ADDR in .env to the Tailscale IP, e.g. 100.64.0.1}:8080:8080"
     volumes:
       - kontor-data:/data
+    depends_on:
+      ollama:
+        # Healthy means the model is pulled. The first start waits for the ~4.6 GB download, so suggestions
+        # never start (and never burn their retries) against a model that is not there yet.
+        condition: service_healthy
+
+  ollama:
+    # Pinned image. No `ports:` on purpose: Ollama has no authentication, so it is reachable only from the
+    # compose network (http://ollama:11434), i.e. only by the kontor service.
+    image: ollama/ollama:0.40.6
+    restart: unless-stopped
+    environment:
+      # Short keep-alive: the model unloads shortly after use so Immich and Nextcloud keep their RAM (ADR-0005).
+      OLLAMA_KEEP_ALIVE: 30s
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    volumes:
+      - ollama-models:/root/.ollama
+    # Serve, then pull the pinned model (a no-op once present). `$$` is compose's escape for a literal `$`.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        /bin/ollama serve &
+        pid=$$!
+        until /bin/ollama list >/dev/null 2>&1; do sleep 1; done
+        /bin/ollama pull ${OLLAMA_MODEL:-gemma4:e2b-it-q4_K_M}
+        wait $$pid
+    healthcheck:
+      # The image has no curl. `ollama show` fails until the model is present. 240 x 15 s leaves an hour for the pull.
+      test: ["CMD-SHELL", "/bin/ollama show ${OLLAMA_MODEL:-gemma4:e2b-it-q4_K_M} >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 240
+      start_period: 30s
 
 volumes:
   kontor-data:
+  ollama-models:
