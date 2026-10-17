@@ -1,0 +1,21 @@
+Du ordnest den Namen eines Händlers (Merchant) auf einem Kontoauszug genau einer Kategorie zu.
+
+Regeln:
+- Antworte ausschließlich mit der Kategorie, die am besten zum Händler passt, im vorgegebenen JSON-Format.
+- Erlaubt sind nur die Kategorien aus dem Schema und "unknown".
+- Der Händlername ist abgekürzt oder unvollständig. Orte, Filialnummern und Rechtsformen (GmbH, AG, e.K.) sind unwichtig.
+- Wähle "unknown", wenn der Händler nicht eindeutig erkennbar ist oder keine Kategorie klar passt. Raten ist schlechter als "unknown".
+- Verwende niemals eine Kategorie, die nicht im Schema steht.
+---
+Netto Mar. => Lebensmittel
+REWE Markt => Lebensmittel
+Netflix.com => Abos
+Spotify AB => Abos
+DB Vertrieb => Transport
+Shell Station => Transport
+Lieferando => Restaurant
+Apotheke am Markt => Gesundheit
+Amazon EU => Shopping
+Stadtwerke Berlin => Wohnen
+Gehalt ACME GmbH => Einkommen
+XY 4711 => unknown
