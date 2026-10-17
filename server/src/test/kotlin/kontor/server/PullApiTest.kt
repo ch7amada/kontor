@@ -222,6 +222,42 @@ class PullApiTest {
         assertEquals(PullResultDto(newEmails = 2, transactions = 4, skippedDkim = 1), result)
     }
 
+    @Test
+    fun aDkimPassForASubdomainOfTheBanksDomainCountsButALookalikeDomainDoesNot() = kontorTest {
+        rule()
+        mailbox.add("netto-single", arrived, labels = setOf(label), dkimPass = setOf("kontowecker.sparkasse.de"))
+        mailbox.add("multi-line", arrived, labels = setOf(label), dkimPass = setOf("evilsparkasse.de"))
+
+        assertEquals(PullResultDto(newEmails = 1, transactions = 1, skippedDkim = 1), pull())
+    }
+
+    @Test
+    fun theBanksDomainIsConfigurable() = kontorTest(bankDomain = "example-bank.de") {
+        rule()
+        mailbox.add("netto-single", arrived, labels = setOf(label), dkimPass = setOf("example-bank.de"))
+        mailbox.add("multi-line", arrived, labels = setOf(label), dkimPass = setOf("sparkasse.de"))
+
+        assertEquals(PullResultDto(newEmails = 1, transactions = 1, skippedDkim = 1), pull())
+    }
+
+    @Test
+    fun theStatusShowsWhatTheLastScheduledPullSkippedForDkim() {
+        val clock = TestClock(Instant.parse("2026-03-14T09:30:00Z"))
+        kontorTest(clock, PullSchedule(interval = 15.minutes, pollInterval = 5.milliseconds)) {
+            rule()
+            await("the startup Pull") { status().mailbox.lastPullAt == clock.now }
+            mailbox.add("netto-single", arrived, labels = setOf(label), dkimPass = setOf("evil.example", "gmail.com"))
+            mailbox.add("multi-line", arrived, labels = setOf(label), dkimPass = emptySet())
+
+            clock.now = Instant.parse("2026-03-14T09:45:00Z")
+            await("the scheduled Pull") { status().mailbox.lastPullAt == clock.now }
+
+            val mailbox = status().mailbox
+            assertEquals(2, mailbox.lastSkippedDkim)
+            assertEquals(listOf("evil.example", "gmail.com"), mailbox.lastSkippedDomains)
+        }
+    }
+
     // --- labels ------------------------------------------------------------------------------------------------
 
     @Test

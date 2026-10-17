@@ -326,6 +326,13 @@ private fun StatusLines(status: MailboxStatusDto, connection: MailboxConnectionD
     }
     Text(status.lastPullAt?.let { "Letzter Abruf: ${formatMoment(it)}" } ?: "Noch kein Abruf.")
     status.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    if (status.lastSkippedDkim > 0) {
+        val passedFor = status.lastSkippedDomains.ifEmpty { listOf("keine Domain") }.joinToString(", ")
+        Text(
+            "Beim letzten Abruf ohne DKIM-Bestätigung der Bank übersprungen: ${status.lastSkippedDkim} (DKIM bestanden für: $passedFor)",
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
     if (status.reviewCount > 0) Text("Zum Prüfen: ${status.reviewCount}")
 }
 

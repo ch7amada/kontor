@@ -40,7 +40,7 @@ class PullService(
     private val db: Database,
     private val mailbox: Mailbox,
     private val clock: Clock,
-    private val bankDomain: String = BANK_DOMAIN,
+    private val bankDomain: String = DEFAULT_BANK_DOMAIN,
 ) {
     private val log = LoggerFactory.getLogger(PullService::class.java)
     private val singleFlight = Mutex()
@@ -50,6 +50,10 @@ class PullService(
 
     @Volatile
     private var lastError: String? = null
+
+    /** What the last Pull skipped for want of a DKIM pass for [bankDomain], and the domains those emails did pass for. */
+    @Volatile
+    private var lastSkipped: Pair<Int, List<String>> = 0 to emptyList()
 
     @Volatile
     private var lastConnectionCheck: Pair<Instant, MailboxConnectionDto>? = null
@@ -80,6 +84,8 @@ class PullService(
         lastPullAt = lastPullAt,
         lastError = lastError,
         reviewCount = reviewCount(db),
+        lastSkippedDkim = lastSkipped.first,
+        lastSkippedDomains = lastSkipped.second,
     )
 
     /** Pulls at startup and then whenever [PullSchedule.interval] has passed on the clock. */
@@ -106,6 +112,7 @@ class PullService(
     private fun runPull(): PullResultDto {
         var newEmails = 0
         val skipped = mutableSetOf<String>()
+        val skippedDomains = sortedSetOf<String>()
         var failure: String? = null
 
         val rules = transaction(db) { ImportRules.selectAll().orderBy(ImportRules.id).map { it.toRuleDto() } }
@@ -115,6 +122,7 @@ class PullService(
                 for (message in messages.sortedBy { it.receivedAt }) {
                     if (arrivedOn(message) < rule.startDate) continue
                     if (!message.dkimPass(bankDomain)) {
+                        skippedDomains += message.dkimPassDomains.map { it.lowercase() }
                         if (skipped.add(message.messageId)) log.warn("Skipping {}: no DKIM pass for {} (DKIM passed for: {})", message.messageId, bankDomain, message.dkimPassDomains.ifEmpty { "no domain" })
                         continue
                     }
@@ -133,6 +141,7 @@ class PullService(
         val (transactions, unreadable) = extractPending()
         lastPullAt = clock.now()
         lastError = failure
+        lastSkipped = skipped.size to skippedDomains.toList()
         return PullResultDto(newEmails, transactions, unreadable, skipped.size)
     }
 

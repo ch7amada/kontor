@@ -38,6 +38,7 @@ import kotlin.time.Instant
  * @param mailbox the Mailbox to Pull from; null while none is configured (Pulls then answer 503).
  * @param pullSchedule when to Pull by itself; null for no scheduled Pulls (on demand only).
  * @param suggester the Category Suggester; null while none is configured (nothing is suggested, Transactions stay uncategorized).
+ * @param bankDomain the domain (or parent domain) a Transaction Email must carry a DKIM pass for.
  */
 fun Application.kontorModule(
     db: Database,
@@ -47,10 +48,11 @@ fun Application.kontorModule(
     pullSchedule: PullSchedule? = null,
     suggester: CategorySuggester? = null,
     suggestionSchedule: SuggestionSchedule = SuggestionSchedule(),
+    bankDomain: String = DEFAULT_BANK_DOMAIN,
 ) {
     val backupJob = backup?.let { BackupJob(it, clock).also { job -> job.start(this) } }
     install(ContentNegotiation) { json() }
-    val pulls = mailbox?.let { PullService(db, it, clock) }
+    val pulls = mailbox?.let { PullService(db, it, clock, bankDomain) }
     if (pulls != null && pullSchedule != null) pulls.startSchedule(this, pullSchedule)
     val suggestions = SuggestionService(db, suggester, clock, suggestionSchedule).also { it.start(this) }
     install(StatusPages) {

@@ -38,7 +38,7 @@ class FakeMailbox : Mailbox {
         receivedAt: Instant,
         labels: Set<String> = emptySet(),
         from: String = "kontowecker@sparkasse.de",
-        dkimPass: Set<String> = setOf(BANK_DOMAIN),
+        dkimPass: Set<String> = setOf(DEFAULT_BANK_DOMAIN),
         messageId: String? = null,
     ): String {
         val raw = FakeMailbox::class.java.getResourceAsStream("/emails/$fixture.eml")!!.readBytes().toString(Charsets.UTF_8)

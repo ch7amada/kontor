@@ -25,12 +25,13 @@ fun runServer(
     mailbox: FakeMailbox = FakeMailbox(),
     pullSchedule: PullSchedule? = null,
     suggester: FakeSuggester = FakeSuggester(),
+    bankDomain: String = DEFAULT_BANK_DOMAIN,
     block: suspend TestKontor.() -> Unit,
 ) = testApplication {
     application {
         kontorModule(
             openDatabase(dbFile.toString()), clock, backup, mailbox, pullSchedule,
-            suggester = suggester, suggestionSchedule = SuggestionSchedule(pollInterval = 5.milliseconds),
+            suggester = suggester, suggestionSchedule = SuggestionSchedule(pollInterval = 5.milliseconds), bankDomain = bankDomain,
         )
     }
     val client = createClient { install(ContentNegotiation) { json() } }
@@ -41,11 +42,12 @@ fun runServer(
 fun kontorTest(
     clock: TestClock = TestClock(Instant.parse("2026-03-14T09:30:00Z")),
     pullSchedule: PullSchedule? = null,
+    bankDomain: String = DEFAULT_BANK_DOMAIN,
     block: suspend TestKontor.() -> Unit,
 ) {
     val dbFile = Files.createTempFile("kontor-test", ".db")
     try {
-        runServer(dbFile, clock, pullSchedule = pullSchedule, block = block)
+        runServer(dbFile, clock, pullSchedule = pullSchedule, bankDomain = bankDomain, block = block)
     } finally {
         Files.deleteIfExists(dbFile)
     }

@@ -51,6 +51,10 @@ data class MailboxStatusDto(
     val lastError: String? = null,
     /** Emails in Review (ProcessedEmail state in-review). */
     val reviewCount: Int = 0,
+    /** Emails the last Pull (scheduled or on demand) skipped because they carried no DKIM pass for the bank's domain. */
+    val lastSkippedDkim: Int = 0,
+    /** The domains those skipped emails did pass DKIM for, sorted: shows a wrong `KONTOR_BANK_DOMAIN` at a glance. */
+    val lastSkippedDomains: List<String> = emptyList(),
 )
 
 /** Whether the Postfach can be reached right now with the configured credentials (`GET /api/status`, `mailboxConnection`). */

@@ -11,6 +11,8 @@ services:
       # Leave them empty to run without a Mailbox (Pulls then answer 503).
       KONTOR_MAILBOX_USER: ${KONTOR_MAILBOX_USER:-}
       KONTOR_MAILBOX_PASSWORD: ${KONTOR_MAILBOX_PASSWORD:-}
+      # The bank's DKIM domain (subdomains pass too); empty means sparkasse.de.
+      KONTOR_BANK_DOMAIN: ${KONTOR_BANK_DOMAIN:-}
       # Only for a provider other than Gmail (default imap.gmail.com, port 993, TLS):
       KONTOR_MAILBOX_HOST: ${KONTOR_MAILBOX_HOST:-}
       KONTOR_MAILBOX_PORT: ${KONTOR_MAILBOX_PORT:-}

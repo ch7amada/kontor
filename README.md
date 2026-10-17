@@ -66,10 +66,13 @@ database, not against losing the disk; copy them elsewhere for that.
 
 Import Rules (by Gmail label or sender address, each with an Account and a start date) are managed in
 Einstellungen or via `/api/import-rules`. A Pull runs at server start, then every 15 minutes, and on
-"Jetzt abrufen" (`POST /api/pull`). Each new email must carry a DKIM pass for the bank's domain
-(`BANK_DOMAIN` in `Mailbox.kt`), is recorded by Message-ID (never imported twice) and gets the
+"Jetzt abrufen" (`POST /api/pull`). Each new email must carry a DKIM pass for the bank's domain or a subdomain of it
+(`KONTOR_BANK_DOMAIN`, default `sparkasse.de`: `kontowecker.sparkasse.de` passes, `evilsparkasse.de` does not), is
+recorded by Message-ID (never imported twice) and gets the
 `Kontor/Imported` label. Emails Kontor cannot read create no Transactions and are recorded for Review.
-`GET /api/status` shows the Mailbox section (`configured`, `lastPullAt`, `lastError`, `reviewCount`).
+`GET /api/status` shows the Mailbox section (`configured`, `lastPullAt`, `lastError`, `reviewCount`, and what the last
+Pull, scheduled or on demand, skipped for DKIM: `lastSkippedDkim` and `lastSkippedDomains`, the domains those emails did
+pass for); Einstellungen shows it.
 
 ### The Gmail Mailbox
 
@@ -82,8 +85,9 @@ environment only and never appear in any API response. Without them the server h
   `[Gmail]/Alle Nachrichten` work) for that From address. Spam (`\Junk`, or a folder named Spam) is never read.
 - Emails are read with `BODY.PEEK`, so they stay unread in Gmail.
 - DKIM comes from the first `Authentication-Results` header written by `mx.google.com`; its `dkim=pass` domains are
-  what the Pull checks against `BANK_DOMAIN`. A skipped email is logged with the domains that did pass, so a wrong
-  `BANK_DOMAIN` is visible in the server log (`Skipping <id>: no DKIM pass for sparkasse.de (DKIM passed for: ...)`).
+  what the Pull checks against `KONTOR_BANK_DOMAIN`. A skipped email is logged with the domains that did pass, so a wrong
+  `KONTOR_BANK_DOMAIN` is visible in the server log (`Skipping <id>: no DKIM pass for sparkasse.de (DKIM passed for: ...)`)
+  and in Einstellungen (`lastSkippedDomains`).
 - `Kontor/Imported` is added by IMAP `COPY` into that folder, which on Gmail adds the label and keeps every other.
 - `GET /api/status` also carries `mailboxConnection` (`ok`, `error`), a live connection check shown in Einstellungen
   (cached for 30 seconds).

@@ -4,8 +4,11 @@ import kontor.shared.SelectorType
 import kotlinx.datetime.LocalDate
 import kotlin.time.Instant
 
-/** The Sparkasse's sending domain; a Transaction Email must carry a DKIM pass for it. The only place it is named. */
-const val BANK_DOMAIN = "sparkasse.de"
+/**
+ * The Sparkasse's sending domain, used unless `KONTOR_BANK_DOMAIN` names another (see `Main.kt`). A Transaction Email
+ * must carry a DKIM pass for it or one of its subdomains.
+ */
+const val DEFAULT_BANK_DOMAIN = "sparkasse.de"
 
 /** The label Kontor adds to every Transaction Email it has recorded (ADR-0003). Never removed, never read back. */
 const val IMPORTED_LABEL = "Kontor/Imported"
@@ -20,7 +23,10 @@ data class MailboxMessage(
     /** Domains for which the receiving server recorded a DKIM pass (the `d=` of passing signatures). */
     val dkimPassDomains: Set<String>,
 ) {
-    fun dkimPass(domain: String): Boolean = dkimPassDomains.any { it.equals(domain, ignoreCase = true) }
+    /** True if a passing signature is from [domain] itself or a subdomain of it (`mail.sparkasse.de`, never `evilsparkasse.de`). */
+    fun dkimPass(domain: String): Boolean = dkimPassDomains.any {
+        it.equals(domain, ignoreCase = true) || it.endsWith(".$domain", ignoreCase = true)
+    }
 }
 
 /**
