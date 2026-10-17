@@ -16,7 +16,9 @@ fun main() {
     val port = System.getenv("KONTOR_PORT")?.toInt() ?: 8080
     // Without credentials there is no Mailbox: nothing is scheduled and Pulls answer 503.
     val mailbox: Mailbox? = ImapConfig.fromEnv()?.let { ImapMailbox(it) }
+    // Until the Ollama adapter exists there is no Category Suggester: imported Transactions of new Merchants stay uncategorized.
+    val suggester: CategorySuggester? = null
     embeddedServer(Netty, port = port, host = host) {
-        kontorModule(db, backup = BackupConfig(dbPath), mailbox = mailbox, pullSchedule = PullSchedule())
+        kontorModule(db, backup = BackupConfig(dbPath), mailbox = mailbox, pullSchedule = PullSchedule(), suggester = suggester)
     }.start(wait = true)
 }

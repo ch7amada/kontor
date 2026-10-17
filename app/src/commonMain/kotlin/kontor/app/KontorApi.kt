@@ -19,6 +19,7 @@ import io.ktor.serialization.kotlinx.json.json
 import kontor.shared.AccountDto
 import kontor.shared.CategoryDto
 import kontor.shared.CategoryRequest
+import kontor.shared.ConfirmSuggestionRequest
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.GapDto
 import kontor.shared.ImportRuleDto
@@ -94,6 +95,16 @@ class KontorApi(baseUrl: String) {
     suspend fun deleteCategory(id: Long) {
         client.delete("api/categories/$id")
     }
+
+    /** The Umsätze with an unconfirmed Vorschlag. */
+    suspend fun suggestions(): List<TransactionDto> = client.get("api/suggestions").body()
+
+    /** Confirms a Vorschlag (its own Kategorie) or changes it ([categoryId] differs); either way it becomes the Händler's Kategorie. */
+    suspend fun confirmSuggestion(id: Long, categoryId: Long): TransactionDto =
+        client.post("api/suggestions/$id/confirm") {
+            contentType(ContentType.Application.Json)
+            setBody(ConfirmSuggestionRequest(categoryId))
+        }.body()
 
     /** The Übersicht data; [month] null asks for the server's current month. */
     suspend fun overview(month: YearMonth? = null): OverviewDto =

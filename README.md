@@ -124,3 +124,33 @@ stay recorded, so later Pulls never import them again, and handling one twice an
 Transactions entered this way are plain manual Transactions (`origin: MANUAL`, fully editable) that also
 carry the email's id (`emailId`); no Balance is recorded for them. The number of waiting emails is
 `mailbox.reviewCount` in `GET /api/status`, which is what the Prüfen badge shows.
+
+## Category Suggestion
+
+A Transaction imported from an email whose Merchant (exact string) has no Merchant Category is queued for a
+Category Suggestion. A background worker asks the Category Suggester port (`CategorySuggester` in
+`Suggestions.kt`: `suggest(merchant, categoryNames): String`, answering one of the Category names or
+`"unknown"`) about one Merchant at a time, never from a Pull or a request, and applies the answer to all of that
+Merchant's pending Transactions at once (one call per Merchant). The Category counts in totals right away and
+the Transaction carries `suggested: true` (shown as "Vorschlag") until the owner confirms or changes it.
+`"unknown"` (or a name that is no Category) leaves it uncategorized; a Merchant with a Merchant Category is
+never sent to the Suggester. There is no Suggester by default (`suggester = null` in `Main.kt`), so nothing is
+suggested until the Ollama adapter is wired in.
+
+- `GET /api/suggestions` lists the Transactions with an unconfirmed Vorschlag.
+- `POST /api/suggestions/{id}/confirm` with `{categoryId}` confirms (the Transaction's own Category) or changes
+  the Vorschlag; either way the Category becomes the Merchant Category and the Merchant's other pending or
+  suggested Transactions take it too. 409 if the Transaction has no open Vorschlag.
+- `PUT /api/transactions/{id}` clears the flag too: setting a Category on a Vorschlag (the same one is a
+  confirmation) or any changed Category is an owner choice. A note-only save of an uncategorized Transaction
+  does not stop its pending suggestion.
+- An owner choice always wins: the worker only writes to Transactions still pending and uncategorized, in one
+  database transaction, so a late answer never overwrites a Category chosen meanwhile.
+- A Suggester exception leaves the Transaction uncategorized and pending; that Merchant is retried after 30 s,
+  60 s, 120 s, 240 s (capped at 15 minutes, measured on the server clock) and abandoned after the fifth failure
+  (uncategorized until its next Transaction arrives). Other Merchants are not held back, and an idle or
+  backing-off worker sleeps (`SuggestionSchedule.pollInterval`) instead of spinning. Retry state is in memory.
+- `GET /api/status` gains `suggestionsPending` (Merchants waiting for an answer, retries included; 0 without a
+  Suggester), `suggestionsUnconfirmed` (Vorschläge), `suggestionsError` and `suggestionsRetryAt`.
+  Prüfen shows the pending count and error; its navigation badge still counts only unreadable emails
+  (`mailbox.reviewCount`), because Vorschläge are already applied and optional to review.

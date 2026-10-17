@@ -2,6 +2,8 @@ package kontor.app
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -39,30 +41,47 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
+import kontor.shared.DataState
+import kontor.shared.CategoryDto
 import kontor.shared.Destination
 import kontor.shared.Direction
 import kontor.shared.ResolveEmailRequest
 import kontor.shared.ResolveTransactionRequest
 import kontor.shared.ReviewEmailDto
+import kontor.shared.StatusDto
+import kontor.shared.TransactionDto
+import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
 import kontor.shared.parseEuroCents
 import kontor.shared.parseGermanOrIsoDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
+import kotlinx.serialization.builtins.ListSerializer
 
 /**
- * Prüfen: everything waiting for the owner's decision. For now one section, the emails Kontor could not read;
- * unconfirmed Vorschläge get their own section here later.
+ * Prüfen: everything waiting for the owner's decision. Two sections: the emails Kontor could not read, and the Umsätze
+ * whose Kategorie is still an unconfirmed Vorschlag. The navigation badge counts only the emails (see the README).
  *
  * @param onChanged called after an email was handled, so the shell can refresh the badge.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
     val scope = rememberCoroutineScope()
     var accounts by remember { mutableStateOf<List<AccountDto>>(emptyList()) }
     var emails by remember { mutableStateOf<List<ReviewEmailDto>>(emptyList()) }
+    val layer = LocalDataLayer.current
+    val editsEnabled = LocalEditsEnabled.current
+    val suggestionsResource = rememberResource("api/suggestions", ListSerializer(TransactionDto.serializer()))
+    val statusResource = rememberResource("api/status", StatusDto.serializer())
+    val suggestionsState = suggestionsResource.state
+    val vorschlaege = suggestionsState.valueOrNull.orEmpty()
+    val suggestionStatus = statusResource.state.valueOrNull
+    val categories = rememberResource("api/categories", ListSerializer(CategoryDto.serializer())).state.valueOrNull.orEmpty()
+    var changing by remember { mutableStateOf<TransactionDto?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
@@ -81,6 +100,29 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
         onChanged()
     }
     LaunchedEffect(api) { load() }
+    // While Händler are still waiting for a Vorschlag, look again every few seconds so new ones show up.
+    val pendingCount = suggestionStatus?.suggestionsPending ?: 0
+    LaunchedEffect(api, pendingCount) {
+        while (pendingCount > 0) {
+            delay(3000)
+            suggestionsResource.refresh()
+            statusResource.refresh()
+        }
+    }
+
+    fun confirm(tx: TransactionDto, categoryId: Long) {
+        scope.launch {
+            actionError = try {
+                layer.call { api.confirmSuggestion(tx.id, categoryId) }
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                "Das hat nicht geklappt. Server erreichbar?"
+            }
+            layer.refreshAll()
+        }
+    }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -108,15 +150,70 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
                     }
                 }
             } else if (loaded && emails.isEmpty()) {
-                item { Text("Nichts zu prüfen.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text("Keine nicht lesbaren E-Mails.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             actionError?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
-            items(emails, key = { it.id }) { email ->
+            items(emails, key = { "email-${it.id}" }) { email ->
                 ReviewEmailCard(email, onResolve = { resolving = email }, onDismiss = { dismissing = email })
+            }
+            item {
+                Text(
+                    "Vorschläge" + if (vorschlaege.isEmpty()) "" else " (${vorschlaege.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+            suggestionStatus?.let { status ->
+                if (status.suggestionsPending > 0) {
+                    item {
+                        Text(
+                            "Noch ${status.suggestionsPending} ${if (status.suggestionsPending == 1) "Händler wird" else "Händler werden"} kategorisiert.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                status.suggestionsError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
+            }
+            item { OfflineMarker(suggestionsState) }
+            if (suggestionsState is DataState.Loaded && vorschlaege.isEmpty()) {
+                item { Text("Keine offenen Vorschläge.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(vorschlaege, key = { "tx-${it.id}" }) { tx ->
+                VorschlagCard(
+                    tx = tx,
+                    categoryName = categories.firstOrNull { it.id == tx.categoryId }?.name ?: "Ohne Kategorie",
+                    editsEnabled = editsEnabled,
+                    onConfirm = { tx.categoryId?.let { confirm(tx, it) } },
+                    onChange = { changing = tx },
+                )
             }
         }
     }
 
+    changing?.let { tx ->
+        AlertDialog(
+            onDismissRequest = { changing = null },
+            title = { Text("Kategorie für ${tx.merchant}") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Gilt für alle Umsätze dieses Händlers.")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        categories.forEach { category ->
+                            FilterChip(
+                                selected = category.id == tx.categoryId,
+                                onClick = { changing = null; confirm(tx, category.id) },
+                                enabled = editsEnabled,
+                                label = { Text(category.name) },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { changing = null }) { Text("Abbrechen") } },
+        )
+    }
     resolving?.let { email ->
         ResolveDialog(
             email = email,
@@ -169,6 +266,29 @@ private fun ReviewEmailCard(email: ReviewEmailDto, onResolve: () -> Unit, onDism
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onResolve) { Text("Umsätze erfassen") }
                 OutlinedButton(onClick = onDismiss) { Text("Kein Umsatz") }
+            }
+        }
+    }
+}
+
+/** One Umsatz whose Kategorie is only a Vorschlag: "Bestätigen" keeps it, "Ändern" picks another. */
+@Composable
+private fun VorschlagCard(tx: TransactionDto, categoryName: String, editsEnabled: Boolean, onConfirm: () -> Unit, onChange: () -> Unit) {
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(tx.merchant, style = MaterialTheme.typography.titleMedium)
+                Text(formatEuro(tx.amountCents), style = MaterialTheme.typography.titleMedium)
+            }
+            Text(
+                formatGermanDate(tx.date),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text("Vorschlag: $categoryName")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onConfirm, enabled = editsEnabled) { Text("Bestätigen") }
+                OutlinedButton(onClick = onChange, enabled = editsEnabled) { Text("Ändern") }
             }
         }
     }

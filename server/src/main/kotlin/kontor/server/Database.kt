@@ -37,6 +37,13 @@ object Transactions : Table("transaction_") {
 
     /** Null while uncategorized. */
     val categoryId = long("category_id").references(Categories.id).nullable()
+
+    /**
+     * Where the Transaction is in the Category Suggestion flow: [SUGGESTION_PENDING] (an imported Transaction whose
+     * Merchant has no Merchant Category, waiting for the Suggester), [SUGGESTION_APPLIED] (its Category is an unconfirmed
+     * Vorschlag) or null. Any choice by the owner sets it back to null, so a late suggestion never overwrites it.
+     */
+    val suggestion = text("suggestion").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 
