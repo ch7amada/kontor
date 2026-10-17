@@ -24,6 +24,8 @@ data class CreateTransactionRequest(
     val direction: Direction,
     val merchant: String,
     val note: String? = null,
+    /** The amount and currency it was charged in, when that was not EUR; kept for reference only. */
+    val originalAmount: OriginalAmountDto? = null,
 )
 
 /** [amountCents] is signed: negative for outgoing, positive for incoming. */
@@ -44,6 +46,8 @@ data class TransactionDto(
     val emailId: Long? = null,
     /** True while [categoryId] is an unconfirmed Category Suggestion ("Vorschlag"); cleared when the owner confirms or changes it. */
     val suggested: Boolean = false,
+    /** The Original Amount, if the owner entered one; never part of any total. */
+    val originalAmount: OriginalAmountDto? = null,
 )
 
 @Serializable
@@ -89,9 +93,10 @@ data class CategoryRequest(val name: String)
 /**
  * Edit a Transaction (`PUT /api/transactions/{id}`). **A null (omitted) field means "unchanged"**, for every field.
  * Clearing is explicit: a blank [note] removes the note, [clearCategory] makes the Transaction uncategorized
- * (sending both [categoryId] and [clearCategory] is a 400).
+ * (sending both [categoryId] and [clearCategory] is a 400), [clearOriginalAmount] removes the Original Amount (likewise
+ * a 400 together with [originalAmount]).
  *
- * [categoryId] and [note] can be edited on every Transaction. The other fields (bank facts) can be edited on manual
+ * [categoryId] and [note] can be edited on every Transaction. The other fields (bank facts, and the Original Amount) can be edited on manual
  * Transactions only; on an imported one (origin [Origin.EMAIL]) the server answers 422 with code
  * `imported_field_locked` when one of them differs from the stored value (the unchanged value may be resent).
  * As in [CreateTransactionRequest], [amountCents] is the positive magnitude and [direction] decides the sign.
@@ -106,6 +111,8 @@ data class UpdateTransactionRequest(
     val amountCents: Long? = null,
     val direction: Direction? = null,
     val merchant: String? = null,
+    val originalAmount: OriginalAmountDto? = null,
+    val clearOriginalAmount: Boolean = false,
 )
 
 /** Confirm or change a Vorschlag (`POST /api/suggestions/{transactionId}/confirm`): [categoryId] becomes the Transaction's Category and the Merchant Category. */

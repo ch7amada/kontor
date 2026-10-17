@@ -25,6 +25,7 @@ data class ResolveTransactionRequest(
     val direction: Direction,
     val merchant: String,
     val note: String? = null,
+    val originalAmount: OriginalAmountDto? = null,
 )
 
 /** Resolve an email in Review into one or more Transactions on [accountId] (`POST /api/review/emails/{id}/transactions`). */

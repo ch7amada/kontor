@@ -22,11 +22,14 @@ import kontor.shared.StatusDto
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.Direction
 import kontor.shared.Origin
+import kontor.shared.OriginalAmountDto
+import kontor.shared.originalAmountProblem
 import kontor.shared.TransactionDto
 import kotlinx.datetime.LocalDate
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -93,6 +96,7 @@ fun Application.kontorModule(
                 val request = call.receive<CreateTransactionRequest>()
                 if (request.amountCents <= 0) return@post call.respondError(HttpStatusCode.BadRequest, "Der Betrag muss größer als 0 sein")
                 if (request.merchant.isBlank()) return@post call.respondError(HttpStatusCode.BadRequest, "Händler fehlt")
+                request.originalAmount?.let(::originalAmountProblem)?.let { return@post call.respondError(HttpStatusCode.BadRequest, it) }
                 val created = transaction(db) {
                     if (Accounts.selectAll().where { Accounts.id eq request.accountId }.empty()) return@transaction null
                     val signed = if (request.direction == Direction.OUT) -request.amountCents else request.amountCents
@@ -104,6 +108,7 @@ fun Application.kontorModule(
                         it[note] = request.note?.takeIf { n -> n.isNotBlank() }
                         it[origin] = Origin.MANUAL.name
                         it[createdAt] = clock.now().toString()
+                        it.setOriginalAmount(request.originalAmount)
                     }[Transactions.id]
                     fillGapFor(request.accountId, signed, id, clock.now())
                     Transactions.selectAll().where { Transactions.id eq id }.single().toDto()
@@ -120,6 +125,18 @@ fun Application.kontorModule(
 internal suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String, code: String? = null) =
     respond(status, ApiError(message, code))
 
+internal fun ResultRow.originalAmount(): OriginalAmountDto? {
+    val minor = this[Transactions.originalAmountMinor] ?: return null
+    val currency = this[Transactions.originalCurrency] ?: return null
+    return OriginalAmountDto(minor, currency)
+}
+
+/** Stores [amount] (or removes it, when null) as the Transaction's Original Amount. */
+internal fun UpdateBuilder<*>.setOriginalAmount(amount: OriginalAmountDto?) {
+    this[Transactions.originalAmountMinor] = amount?.amountMinor
+    this[Transactions.originalCurrency] = amount?.currency
+}
+
 internal fun ResultRow.toDto(): TransactionDto {
     val cents = this[Transactions.amountCents]
     return TransactionDto(
@@ -135,5 +152,6 @@ internal fun ResultRow.toDto(): TransactionDto {
         categoryId = this[Transactions.categoryId],
         emailId = this[Transactions.emailId],
         suggested = this[Transactions.suggestion] == SUGGESTION_APPLIED,
+        originalAmount = originalAmount(),
     )
 }

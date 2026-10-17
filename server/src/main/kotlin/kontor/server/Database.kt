@@ -44,6 +44,10 @@ object Transactions : Table("transaction_") {
      * Vorschlag) or null. Any choice by the owner sets it back to null, so a late suggestion never overwrites it.
      */
     val suggestion = text("suggestion").nullable()
+
+    /** The Original Amount ([kontor.shared.OriginalAmountDto]): positive minor units and ISO currency code, both or neither. */
+    val originalAmountMinor = long("original_amount_minor").nullable()
+    val originalCurrency = text("original_currency").nullable()
     override val primaryKey = PrimaryKey(id)
 }
 

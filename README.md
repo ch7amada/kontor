@@ -197,12 +197,18 @@ which waits until the model is present. Ollama has no authentication, so never a
 `q` (case-insensitive substring of Händler or note). A malformed value is a 400.
 
 `PUT /api/transactions/{id}`: every field is optional and a missing field means "unchanged" (`categoryId`,
-`note`, `accountId`, `date`, `amountCents` as the positive magnitude, `direction`, `merchant`). Clearing is
+`note`, `accountId`, `date`, `amountCents` as the positive magnitude, `direction`, `merchant`, `originalAmount`). Clearing is
 explicit: a blank `note` removes the note, `clearCategory: true` makes the Umsatz uncategorized (together with
-`categoryId` it is a 400). Only a changed Category teaches the Merchant Category, under the Händler as saved.
+`categoryId` it is a 400), `clearOriginalAmount: true` removes the Original Amount (likewise). Only a changed Category
+teaches the Merchant Category, under the Händler as saved.
+
+Original Amount: a manual Umsatz (created, edited, or entered in Prüfen) may carry `originalAmount: {amountMinor, currency}`,
+the amount it was charged in when that was not EUR: the positive magnitude in the currency's minor units (cents; yen for
+JPY) and the ISO 4217 code, three uppercase letters, never `EUR` (otherwise 400). It is kept for reference only and shown
+in the Umsatz details; every total uses the EUR `amountCents`.
 
 "Imported" means origin `EMAIL`, created by Extraction. On those only Category and note can change; a different
-Konto, date, amount, direction or Händler answers 422 with `{message, code: "imported_field_locked"}` and nothing
+Konto, date, amount, direction, Händler or Original Amount answers 422 with `{message, code: "imported_field_locked"}` and nothing
 is applied (resending the stored values is fine). Manual Transactions, including those entered from an email in
 Prüfen, are fully editable.
 

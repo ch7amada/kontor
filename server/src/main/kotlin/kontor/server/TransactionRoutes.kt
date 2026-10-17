@@ -11,6 +11,7 @@ import kontor.shared.Direction
 import kontor.shared.Origin
 import kontor.shared.TransactionDto
 import kontor.shared.UpdateTransactionRequest
+import kontor.shared.originalAmountProblem
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
@@ -74,6 +75,10 @@ internal fun Route.transactionRoutes(db: Database, clock: Clock) {
         if (request.categoryId != null && request.clearCategory) return@put call.respondError(HttpStatusCode.BadRequest, "Kategorie setzen und entfernen widerspricht sich")
         if (request.amountCents != null && request.amountCents!! <= 0) return@put call.respondError(HttpStatusCode.BadRequest, "Der Betrag muss größer als 0 sein")
         if (request.merchant != null && request.merchant!!.isBlank()) return@put call.respondError(HttpStatusCode.BadRequest, "Händler fehlt")
+        if (request.originalAmount != null && request.clearOriginalAmount) {
+            return@put call.respondError(HttpStatusCode.BadRequest, "Originalbetrag setzen und entfernen widerspricht sich")
+        }
+        request.originalAmount?.let(::originalAmountProblem)?.let { return@put call.respondError(HttpStatusCode.BadRequest, it) }
         val outcome = transaction(db) { edit(id, request, clock) }
         when (outcome) {
             is EditOutcome.Done -> call.respond(outcome.transaction)
@@ -108,6 +113,8 @@ private fun org.jetbrains.exposed.v1.jdbc.JdbcTransaction.edit(id: Long, r: Upda
             if (r.amountCents != null && r.amountCents != abs(currentCents)) add("Betrag")
             if (r.direction != null && r.direction != currentDirection) add("Richtung")
             if (merchant != null && merchant != current[Transactions.merchant]) add("Händler")
+            val original = current.originalAmount()
+            if ((r.originalAmount != null && r.originalAmount != original) || (r.clearOriginalAmount && original != null)) add("Originalbetrag")
         }
         if (locked.isNotEmpty()) {
             return EditOutcome.Failed(
@@ -129,6 +136,11 @@ private fun org.jetbrains.exposed.v1.jdbc.JdbcTransaction.edit(id: Long, r: Upda
     val newAccount = if (imported) current[Transactions.accountId] else r.accountId ?: current[Transactions.accountId]
     val newDate = if (imported) current[Transactions.date] else r.date?.toString() ?: current[Transactions.date]
     val newMerchant = if (imported) current[Transactions.merchant] else merchant ?: current[Transactions.merchant]
+    val newOriginal = when {
+        imported -> current.originalAmount()
+        r.clearOriginalAmount -> null
+        else -> r.originalAmount ?: current.originalAmount()
+    }
     val newCents = if (imported) {
         currentCents
     } else {
@@ -143,6 +155,7 @@ private fun org.jetbrains.exposed.v1.jdbc.JdbcTransaction.edit(id: Long, r: Upda
         it[date] = newDate
         it[amountCents] = newCents
         it[Transactions.merchant] = newMerchant
+        it.setOriginalAmount(newOriginal)
     }
     // Only an explicit Category choice (set, same one = confirming a Vorschlag, or cleared) is the owner's decision: a changed one
     // (or a confirmed Vorschlag) teaches the Merchant Category under the Merchant as saved and settles the suggestion flow; a note-only

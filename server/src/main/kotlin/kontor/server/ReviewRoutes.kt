@@ -13,6 +13,7 @@ import kontor.shared.Origin
 import kontor.shared.ResolveEmailRequest
 import kontor.shared.ReviewEmailDto
 import kontor.shared.TransactionDto
+import kontor.shared.originalAmountProblem
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
@@ -57,6 +58,8 @@ fun Route.reviewRoutes(db: Database, clock: Clock) {
                 return@post call.respondError(HttpStatusCode.BadRequest, "Der Betrag muss größer als 0 sein")
             request.transactions.any { it.merchant.isBlank() } -> return@post call.respondError(HttpStatusCode.BadRequest, "Händler fehlt")
         }
+        request.transactions.firstNotNullOfOrNull { line -> line.originalAmount?.let(::originalAmountProblem) }
+            ?.let { return@post call.respondError(HttpStatusCode.BadRequest, it) }
         val outcome = transaction(db) {
             val state = emailState(id) ?: return@transaction ReviewOutcome.EmailMissing
             if (state != EmailState.IN_REVIEW) return@transaction ReviewOutcome.NotInReview
@@ -71,6 +74,7 @@ fun Route.reviewRoutes(db: Database, clock: Clock) {
                     it[origin] = Origin.MANUAL.name
                     it[createdAt] = clock.now().toString()
                     it[emailId] = id
+                    it.setOriginalAmount(line.originalAmount)
                 }[Transactions.id]
                 Transactions.selectAll().where { Transactions.id eq rowId }.single().toDto()
             }
