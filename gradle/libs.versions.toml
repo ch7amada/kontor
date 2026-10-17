@@ -10,6 +10,7 @@ datetime = "0.8.0"
 sqliteJdbc = "3.53.4.0"
 exposed = "1.6.0"
 greenmail = "2.1.14"
+angusMail = "2.0.5"
 logback = "1.6.5"
 activityCompose = "1.13.0"
 navigation = "2.10.0-rc01"
@@ -38,6 +39,7 @@ ktor-client-content-negotiation = { module = "io.ktor:ktor-client-content-negoti
 sqlite-jdbc = { module = "org.xerial:sqlite-jdbc", version.ref = "sqliteJdbc" }
 exposed-core = { module = "org.jetbrains.exposed:exposed-core", version.ref = "exposed" }
 exposed-jdbc = { module = "org.jetbrains.exposed:exposed-jdbc", version.ref = "exposed" }
+angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angusMail" }
 greenmail = { module = "com.icegreen:greenmail", version.ref = "greenmail" }
 logback = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }

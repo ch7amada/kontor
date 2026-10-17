@@ -1,0 +1,21 @@
+Return-Path: <kontowecker@sparkasse.de>
+Authentication-Results: mx.example.net; dkim=pass header.d=sparkasse.de
+From: Sparkasse Kontowecker <kontowecker@sparkasse.de>
+To: kontor.test@example.net
+Subject: Ihr Umsatzwecker
+Message-ID: <thousands-0004@kontowecker.sparkasse.de>
+Date: Fri, 13 Mar 2026 10:15:00 +0100
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Guten Tag,
+
+auf dem Konto *7203 wurden folgende Umsätze verbucht:
+
+Möbelhaus Beispiel: -1.234,56 EUR
+
+Neuer Saldo: -12.034,01 EUR
+
+Mit freundlichen Grüßen
+Ihre Sparkasse

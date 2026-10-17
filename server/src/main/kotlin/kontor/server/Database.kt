@@ -30,6 +30,46 @@ object Transactions : Table("transaction_") {
 
     /** ISO-8601 instant. */
     val createdAt = text("created_at")
+
+    /** The Transaction Email this was extracted from; null for manual Transactions. */
+    val emailId = long("email_id").references(ProcessedEmails.id).nullable()
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** States of a [ProcessedEmails] row. */
+enum class EmailState { PENDING, EXTRACTED, IN_REVIEW, DISMISSED }
+
+/** One Transaction Email Kontor has recorded. The unique Message-ID is the only deduplication mechanism (ADR-0003). */
+object ProcessedEmails : Table("processed_email") {
+    val id = long("id").autoIncrement()
+    val messageId = text("message_id").uniqueIndex()
+
+    /** ISO-8601 instant the email arrived in the Mailbox. */
+    val receivedAt = text("received_at")
+
+    /** An [EmailState] name. */
+    val state = text("state")
+
+    /** The complete raw message, kept for Review. */
+    val raw = text("raw")
+
+    /** The Account of the Import Rule that first matched the email. */
+    val accountId = long("account_id").references(Accounts.id)
+
+    /** ISO-8601 instant Kontor recorded it. */
+    val recordedAt = text("recorded_at")
+    override val primaryKey = PrimaryKey(id)
+}
+
+/** The Balance an Account had after a Transaction Email, as the email reported it. */
+object BalanceSnapshots : Table("balance_snapshot") {
+    val id = long("id").autoIncrement()
+    val accountId = long("account_id").references(Accounts.id)
+
+    /** ISO-8601 local date of the email. */
+    val date = text("date")
+    val cents = long("cents")
+    val emailId = long("email_id").references(ProcessedEmails.id).uniqueIndex()
     override val primaryKey = PrimaryKey(id)
 }
 
@@ -52,7 +92,7 @@ private val seededAccounts = listOf("Giro", "Bargeld")
 fun openDatabase(path: String): Database {
     val db = Database.connect("jdbc:sqlite:$path?journal_mode=WAL&busy_timeout=5000&foreign_keys=on", "org.sqlite.JDBC")
     transaction(db) {
-        SchemaUtils.create(Accounts, Transactions, ImportRules)
+        SchemaUtils.create(Accounts, ProcessedEmails, Transactions, ImportRules, BalanceSnapshots)
         if (Accounts.selectAll().empty()) {
             seededAccounts.forEach { account -> Accounts.insert { it[name] = account } }
         }

@@ -1,0 +1,30 @@
+Return-Path: <kontowecker@sparkasse.de>
+Authentication-Results: mx.example.net; dkim=pass header.d=sparkasse.de
+From: Sparkasse Kontowecker <kontowecker@sparkasse.de>
+To: kontor.test@example.net
+Subject: Ihr Umsatzwecker
+Message-ID: <multipart-qp-0008@kontowecker.sparkasse.de>
+Date: Fri, 13 Mar 2026 10:15:00 +0100
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1_kontor_fixture"
+
+--b1_kontor_fixture
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+Guten Tag,
+
+auf dem Konto *7203 wurden folgende Ums=C3=A4tze verbucht:
+
+Caf=C3=A9 Beispiel: -4,50 EUR
+
+Neuer Saldo: 607,90 EUR
+
+Mit freundlichen Gr=C3=BC=C3=9Fen
+Ihre Sparkasse
+
+--b1_kontor_fixture
+Content-Type: text/html; charset=UTF-8
+
+<html><body><p>Guten Tag,</p><p>Caf&eacute; Beispiel: -4,50 EUR</p></body></html>
+--b1_kontor_fixture--

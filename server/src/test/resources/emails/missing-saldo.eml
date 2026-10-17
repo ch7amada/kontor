@@ -1,0 +1,20 @@
+Return-Path: <kontowecker@sparkasse.de>
+Authentication-Results: mx.example.net; dkim=pass header.d=sparkasse.de
+From: Sparkasse Kontowecker <kontowecker@sparkasse.de>
+To: kontor.test@example.net
+Subject: Ihr Umsatzwecker
+Message-ID: <missing-saldo-0006@kontowecker.sparkasse.de>
+Date: Fri, 13 Mar 2026 10:15:00 +0100
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Guten Tag,
+
+auf dem Konto *7203 wurden folgende Umsätze verbucht:
+
+Markt Beispiel: -8,90 EUR
+
+
+Mit freundlichen Grüßen
+Ihre Sparkasse
