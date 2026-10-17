@@ -42,3 +42,15 @@ data class TransactionDto(
 
 @Serializable
 data class ApiError(val message: String)
+
+/** Nightly database backup state. Both fields are null until the first attempt of that kind. */
+@Serializable
+data class BackupStatusDto(
+    val lastSuccessAt: Instant? = null,
+    val lastErrorAt: Instant? = null,
+    val lastError: String? = null,
+)
+
+/** `GET /api/status`: server health. Later health sections (Mailbox) are added as further fields. */
+@Serializable
+data class StatusDto(val backup: BackupStatusDto)

@@ -9,8 +9,9 @@ import io.ktor.server.netty.Netty
  * Without a deliberate KONTOR_HOST the server binds to loopback only (ADR-0001).
  */
 fun main() {
-    val db = openDatabase(System.getenv("KONTOR_DB") ?: "kontor.db")
+    val dbPath = System.getenv("KONTOR_DB") ?: "kontor.db"
+    val db = openDatabase(dbPath)
     val host = System.getenv("KONTOR_HOST") ?: "127.0.0.1"
     val port = System.getenv("KONTOR_PORT")?.toInt() ?: 8080
-    embeddedServer(Netty, port = port, host = host) { kontorModule(db) }.start(wait = true)
+    embeddedServer(Netty, port = port, host = host) { kontorModule(db, backup = BackupConfig(dbPath)) }.start(wait = true)
 }

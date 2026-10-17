@@ -38,3 +38,26 @@ docker compose up --build
 The server is published on that Tailscale address only (ADR-0001). The database lives in the
 `kontor-data` volume. Without Docker, `server/build/install/server/bin/server` reads `KONTOR_DB`,
 `KONTOR_HOST` (default `127.0.0.1`) and `KONTOR_PORT` (default `8080`).
+
+## Backup and restore
+
+Every night at 03:00 (Europe/Berlin) the server writes a consistent snapshot of the database next to
+it, in the same volume: `/data/kontor-backup-YYYY-MM-DD.db` (SQLite `VACUUM INTO`, safe while the
+server runs). The newest 7 are kept, older ones are deleted. If the server was down at 03:00, the
+backup is made as soon as it is up again. A failed backup is logged and, together with the time of
+the last success, shown by `GET /api/status` under `backup` (`lastSuccessAt`, `lastErrorAt`,
+`lastError`); a failure is retried after an hour.
+
+A backup is a plain SQLite database, so restoring means replacing the database file:
+
+```
+docker compose stop kontor
+docker compose run --rm --no-deps --entrypoint sh kontor -c \
+  'cd /data && rm -f kontor.db-wal kontor.db-shm && cp kontor-backup-2026-03-14.db kontor.db'
+docker compose up -d
+```
+
+Use the date of the backup you want. Without Docker: stop the server, delete `kontor.db-wal` and
+`kontor.db-shm` next to the database, copy the backup over `kontor.db`, start the server. These
+backups live in the same volume as the database, so they protect against a bad update or a corrupted
+database, not against losing the disk; copy them elsewhere for that.
