@@ -20,6 +20,15 @@ class GermanDatesTest {
     }
 
     @Test
+    fun monthKeyAndLabel() {
+        assertEquals("2026-03", monthKey(LocalDate(2026, 3, 31)))
+        assertEquals("2025-12", monthKey(LocalDate(2025, 12, 1)))
+        assertEquals("März 2026", formatMonthLabel("2026-03"))
+        assertEquals("Dezember 2025", formatMonthLabel("2025-12"))
+        assertEquals("kaputt", formatMonthLabel("kaputt"))
+    }
+
+    @Test
     fun rejectsInvalidDates() {
         assertNull(parseGermanOrIsoDate(""))
         assertNull(parseGermanOrIsoDate("31.02.2026"))

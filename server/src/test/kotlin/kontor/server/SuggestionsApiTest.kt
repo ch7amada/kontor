@@ -59,7 +59,7 @@ class SuggestionsApiTest {
     private suspend fun TestKontor.update(id: Long, categoryId: Long?, note: String? = null) =
         client.put("/api/transactions/$id") {
             contentType(ContentType.Application.Json)
-            setBody(UpdateTransactionRequest(categoryId, note))
+            setBody(UpdateTransactionRequest(categoryId = categoryId, note = note))
         }
 
     private suspend fun TestKontor.confirm(id: Long, categoryId: Long): HttpResponse =
@@ -384,5 +384,58 @@ class SuggestionsApiTest {
         awaitIdle()
 
         assertEquals(setOf("Bäckerei Muster"), suggestions().map { it.merchant }.toSet())
+    }
+
+    // --- editing and deleting through the Umsätze routes ------------------------------------------------------------
+
+    @Test
+    fun deletingTransactionsWhileTheirSuggestionIsInFlightDoesNotStopTheWorker() = kontorTest {
+        rule()
+        suggester.answer("Markt Beispiel", "Lebensmittel")
+        val gate = CountDownLatch(1)
+        suggester.gate = gate
+
+        pullEmail("multi-line", 1)
+        await("the first call") { suggester.calls.size == 1 }
+        transactions().forEach { client.delete("/api/transactions/${it.id}") }
+        gate.countDown()
+        awaitIdle()
+        assertEquals(emptyList(), transactions())
+        assertEquals(emptyList(), suggestions())
+
+        suggester.gate = null
+        pullEmail("netto-single", 2)
+        awaitIdle()
+        assertTrue(transactions().single().suggested)
+    }
+
+    @Test
+    fun deletingAVorschlagRemovesItFromTheList() = kontorTest {
+        rule()
+        suggester.answer("Markt Beispiel", "Lebensmittel")
+        pullEmail("netto-single", 1)
+        awaitIdle()
+
+        assertEquals(204, client.delete("/api/transactions/${transactions().single().id}").status.value)
+
+        assertEquals(emptyList(), suggestions())
+        assertEquals(0, status().suggestionsUnconfirmed)
+    }
+
+    @Test
+    fun aNoteOnlySaveKeepsTheVorschlagAndSendingTheSameCategoryConfirmsIt() = kontorTest {
+        rule()
+        suggester.answer("Markt Beispiel", "Lebensmittel")
+        pullEmail("netto-single", 1)
+        awaitIdle()
+        val tx = transactions().single()
+
+        update(tx.id, categoryId = null, note = "Wocheneinkauf")
+        assertTrue(transactions().single().suggested)
+        assertEquals(category("Lebensmittel").id, transactions().single().categoryId)
+
+        update(tx.id, category("Lebensmittel").id)
+        assertFalse(transactions().single().suggested)
+        assertEquals("Wocheneinkauf", transactions().single().note)
     }
 }

@@ -179,3 +179,27 @@ which waits until the model is present. Ollama has no authentication, so never a
   and the misses. It fails at once with a message when Ollama is unreachable or the model is not pulled. To reach the compose
   Ollama from the host for a run, temporarily publish its port on loopback only (`127.0.0.1:11434:11434`) or run
   `docker compose exec ollama ollama ...`; remove it again afterwards.
+
+## Umsätze: search, edit and delete
+
+`GET /api/transactions` takes optional filters that AND-combine: `month=YYYY-MM`, `categoryId`, `accountId` and
+`q` (case-insensitive substring of Händler or note). A malformed value is a 400.
+
+`PUT /api/transactions/{id}`: every field is optional and a missing field means "unchanged" (`categoryId`,
+`note`, `accountId`, `date`, `amountCents` as the positive magnitude, `direction`, `merchant`). Clearing is
+explicit: a blank `note` removes the note, `clearCategory: true` makes the Umsatz uncategorized (together with
+`categoryId` it is a 400). Only a changed Category teaches the Merchant Category, under the Händler as saved.
+
+"Imported" means origin `EMAIL`, created by Extraction. On those only Category and note can change; a different
+Konto, date, amount, direction or Händler answers 422 with `{message, code: "imported_field_locked"}` and nothing
+is applied (resending the stored values is fine). Manual Transactions, including those entered from an email in
+Prüfen, are fully editable.
+
+`DELETE /api/transactions/{id}` is permanent (204). The email stays processed, so no Pull brings a deleted imported
+Umsatz back. Deleting an Importregel keeps its Umsätze.
+
+Gaps: a manual Umsatz fills a Lücke by Konto and exact amount. Deleting it, or editing its Konto or amount so it no
+longer matches, reopens the Lücke; an edit that makes it match an open Lücke fills that one. Changing only note, date
+or Category leaves Lücken alone. Known limit: deleting an imported Umsatz lowers the sum the Gap check uses for its
+email, so a later out-of-order email next to it can raise a Lücke for exactly that amount (which the owner can
+acknowledge).

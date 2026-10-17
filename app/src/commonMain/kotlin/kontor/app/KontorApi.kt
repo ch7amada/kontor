@@ -3,6 +3,7 @@ package kontor.app
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.ResponseException
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.HttpRequestPipeline
@@ -17,6 +18,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kontor.shared.AccountDto
+import kontor.shared.ApiError
 import kontor.shared.CategoryDto
 import kontor.shared.CategoryRequest
 import kontor.shared.ConfirmSuggestionRequest
@@ -64,7 +66,23 @@ class KontorApi(baseUrl: String) {
 
     suspend fun accounts(): List<AccountDto> = client.get("api/accounts").body()
 
-    suspend fun transactions(): List<TransactionDto> = client.get("api/transactions").body()
+    /** The Umsätze, newest first; the filters AND-combine, [query] searches Händler and Notiz. */
+    suspend fun transactions(
+        month: String? = null,
+        categoryId: Long? = null,
+        accountId: Long? = null,
+        query: String? = null,
+    ): List<TransactionDto> = client.get("api/transactions") {
+        month?.let { parameter("month", it) }
+        categoryId?.let { parameter("categoryId", it) }
+        accountId?.let { parameter("accountId", it) }
+        query?.trim()?.takeIf { it.isNotEmpty() }?.let { parameter("q", it) }
+    }.body()
+
+    /** Deletes the Umsatz permanently. */
+    suspend fun deleteTransaction(id: Long) {
+        client.delete("api/transactions/$id")
+    }
 
     suspend fun createTransaction(request: CreateTransactionRequest): TransactionDto =
         client.post("api/transactions") {
@@ -148,6 +166,10 @@ class KontorApi(baseUrl: String) {
     /** Pull now ("Jetzt abrufen"). */
     suspend fun pull(): PullResultDto = client.post("api/pull").body()
 }
+
+/** The server's own (German) message of a failed request, or null when there is none (e.g. it was not reachable). */
+suspend fun serverMessage(e: Throwable): String? =
+    (e as? ResponseException)?.let { runCatching { it.response.body<ApiError>().message }.getOrNull() }
 
 /** The request never got an answer from the server (offline, timeout, refused). */
 class ServerUnreachableException(cause: Throwable) : Exception(cause.message, cause)
