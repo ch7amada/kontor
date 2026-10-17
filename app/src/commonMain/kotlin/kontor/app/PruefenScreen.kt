@@ -65,14 +65,13 @@ import kotlinx.serialization.builtins.ListSerializer
  * Prüfen: everything waiting for the owner's decision. Two sections: the emails Kontor could not read, and the Umsätze
  * whose Kategorie is still an unconfirmed Vorschlag. The navigation badge counts only the emails (see the README).
  *
- * @param onChanged called after an email was handled, so the shell can refresh the badge.
+ * Everything is read through the offline read cache (see [DataLayer]); handling an email or confirming a Vorschlag is
+ * disabled while the server is unreachable. [DataLayer.refreshAll] after a write also refreshes the badge in the shell.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
+fun PruefenScreen(api: KontorApi) {
     val scope = rememberCoroutineScope()
-    var accounts by remember { mutableStateOf<List<AccountDto>>(emptyList()) }
-    var emails by remember { mutableStateOf<List<ReviewEmailDto>>(emptyList()) }
     val layer = LocalDataLayer.current
     val editsEnabled = LocalEditsEnabled.current
     val suggestionsResource = rememberResource("api/suggestions", ListSerializer(TransactionDto.serializer()))
@@ -82,24 +81,14 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
     val suggestionStatus = statusResource.state.valueOrNull
     val categories = rememberResource("api/categories", ListSerializer(CategoryDto.serializer())).state.valueOrNull.orEmpty()
     var changing by remember { mutableStateOf<TransactionDto?>(null) }
-    var loaded by remember { mutableStateOf(false) }
-    var loadError by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var resolving by remember { mutableStateOf<ReviewEmailDto?>(null) }
     var dismissing by remember { mutableStateOf<ReviewEmailDto?>(null) }
 
-    suspend fun load() {
-        try {
-            accounts = api.accounts()
-            emails = api.reviewEmails()
-            loadError = false
-            loaded = true
-        } catch (e: Exception) {
-            loadError = true
-        }
-        onChanged()
-    }
-    LaunchedEffect(api) { load() }
+    val accounts = rememberResource("api/accounts", ListSerializer(AccountDto.serializer())).state.valueOrNull.orEmpty()
+    val emailsResource = rememberResource("api/review/emails", ListSerializer(ReviewEmailDto.serializer()))
+    val emailsState = emailsResource.state
+    val emails = emailsState.valueOrNull.orEmpty()
     // While Händler are still waiting for a Vorschlag, look again every few seconds so new ones show up.
     val pendingCount = suggestionStatus?.suggestionsPending ?: 0
     LaunchedEffect(api, pendingCount) {
@@ -135,6 +124,8 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Both sections stale together while offline; one marker is enough.
+            item { OfflineMarker(if (emailsState is DataState.Stale) emailsState else suggestionsState) }
             item {
                 Text(
                     "Nicht lesbare E-Mails" + if (emails.isEmpty()) "" else " (${emails.size})",
@@ -142,19 +133,19 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            if (loadError) {
+            if (emailsState is DataState.Unavailable) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
-                        Button(onClick = { scope.launch { load() } }) { Text("Erneut versuchen") }
+                        Button(onClick = { scope.launch { emailsResource.refresh() } }) { Text("Erneut versuchen") }
                     }
                 }
-            } else if (loaded && emails.isEmpty()) {
+            } else if (emails.isEmpty() && emailsState !is DataState.Loading) {
                 item { Text("Keine nicht lesbaren E-Mails.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             actionError?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
             items(emails, key = { "email-${it.id}" }) { email ->
-                ReviewEmailCard(email, onResolve = { resolving = email }, onDismiss = { dismissing = email })
+                ReviewEmailCard(email, editsEnabled = editsEnabled, onResolve = { resolving = email }, onDismiss = { dismissing = email })
             }
             item {
                 Text(
@@ -175,7 +166,6 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
                 }
                 status.suggestionsError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
             }
-            item { OfflineMarker(suggestionsState) }
             if (suggestionsState is DataState.Loaded && vorschlaege.isEmpty()) {
                 item { Text("Keine offenen Vorschläge.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
@@ -220,11 +210,10 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
             accounts = accounts,
             onDismiss = { resolving = null },
             onSave = { request ->
-                api.resolveEmail(email.id, request)
+                layer.call { api.resolveEmail(email.id, request) }
                 resolving = null
                 actionError = null
-                // The screen's scope: the dialog's own scope ends with the dialog.
-                scope.launch { load() }
+                layer.refreshAll()
             },
         )
     }
@@ -238,14 +227,16 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
                     dismissing = null
                     scope.launch {
                         actionError = try {
-                            api.dismissEmail(email.id)
+                            layer.call { api.dismissEmail(email.id) }
                             null
-                        } catch (e: Exception) {
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Throwable) {
                             "Das hat nicht geklappt. Server erreichbar?"
                         }
-                        load()
+                        layer.refreshAll()
                     }
-                }) { Text("Kein Umsatz") }
+                }, enabled = editsEnabled) { Text("Kein Umsatz") }
             },
             dismissButton = { TextButton(onClick = { dismissing = null }) { Text("Abbrechen") } },
         )
@@ -253,7 +244,7 @@ fun PruefenScreen(api: KontorApi, onChanged: () -> Unit) {
 }
 
 @Composable
-private fun ReviewEmailCard(email: ReviewEmailDto, onResolve: () -> Unit, onDismiss: () -> Unit) {
+private fun ReviewEmailCard(email: ReviewEmailDto, editsEnabled: Boolean, onResolve: () -> Unit, onDismiss: () -> Unit) {
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(email.subject ?: "(ohne Betreff)", style = MaterialTheme.typography.titleMedium)
@@ -264,8 +255,8 @@ private fun ReviewEmailCard(email: ReviewEmailDto, onResolve: () -> Unit, onDism
             )
             Text(email.text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onResolve) { Text("Umsätze erfassen") }
-                OutlinedButton(onClick = onDismiss) { Text("Kein Umsatz") }
+                Button(onClick = onResolve, enabled = editsEnabled) { Text("Umsätze erfassen") }
+                OutlinedButton(onClick = onDismiss, enabled = editsEnabled) { Text("Kein Umsatz") }
             }
         }
     }
@@ -365,7 +356,7 @@ private fun ResolveDialog(
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit, enabled = !saving) { Text("Speichern") } },
+        confirmButton = { TextButton(onClick = ::submit, enabled = !saving && LocalEditsEnabled.current) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }
