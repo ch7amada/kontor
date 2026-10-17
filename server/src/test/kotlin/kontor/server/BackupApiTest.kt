@@ -155,6 +155,25 @@ class BackupApiTest {
     }
 
     @Test
+    fun statusAfterRestartStillShowsTheLastBackup() {
+        val volume = Files.createTempDirectory("kontor-volume")
+        try {
+            val db = volume.resolve("kontor.db")
+            val config = BackupConfig(db.toString(), volume, pollInterval = 5.milliseconds)
+            runServer(db, TestClock(afterNightly), config) {
+                awaitStatus("backup success") { it.backup.lastSuccessAt != null }
+            }
+            runServer(db, TestClock(afterNightly + 1.hours), config) {
+                withContext(Dispatchers.Default) { delay(100) }
+                assertNotNull(status().backup.lastSuccessAt)
+                assertEquals(1, volume.backups().size)
+            }
+        } finally {
+            volume.deleteRecursively()
+        }
+    }
+
+    @Test
     fun statusWithoutBackupConfiguredReportsNothing() = kontorTest {
         assertEquals(StatusDto(BackupStatusDto()), status())
     }

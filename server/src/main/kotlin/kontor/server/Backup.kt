@@ -20,6 +20,7 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /**
  * Nightly backup of the SQLite database at [dbPath] into [dir] (the mounted volume, next to the live database).
@@ -39,12 +40,22 @@ class BackupConfig(
 private const val PREFIX = "kontor-backup-"
 private const val SUFFIX = ".db"
 
+private fun isBackup(path: Path) = path.fileName.toString().let { it.startsWith(PREFIX) && it.endsWith(SUFFIX) }
+
 class BackupJob(private val config: BackupConfig, private val clock: Clock) {
     private val log = LoggerFactory.getLogger(BackupJob::class.java)
 
+    /** Starts from the newest backup on disk, so a restart doesn't make a good backup look like none. */
     @Volatile
-    var status = BackupStatusDto()
+    var status = BackupStatusDto(lastSuccessAt = newestBackupTime())
         private set
+
+    private fun newestBackupTime(): Instant? = runCatching {
+        Files.list(config.dir).use { files ->
+            files.filter { isBackup(it) }.map { Files.getLastModifiedTime(it).toInstant() }.max(Comparator.naturalOrder())
+                .map { Instant.fromEpochMilliseconds(it.toEpochMilli()) }.orElse(null)
+        }
+    }.getOrNull()
 
     fun start(scope: CoroutineScope) {
         scope.launch {
@@ -80,7 +91,7 @@ class BackupJob(private val config: BackupConfig, private val clock: Clock) {
     /** Deletes all but the newest [BackupConfig.keep] backups; the date in the name sorts chronologically. */
     private fun prune() {
         Files.list(config.dir).use { files ->
-            files.filter { val n = it.fileName.toString(); n.startsWith(PREFIX) && n.endsWith(SUFFIX) }
+            files.filter { isBackup(it) }
                 .sorted(Comparator.reverseOrder())
                 .skip(config.keep.toLong())
                 .forEach(Files::delete)
