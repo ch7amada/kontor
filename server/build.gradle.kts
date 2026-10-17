@@ -41,3 +41,12 @@ if (bundleWeb) {
 }
 
 tasks.test { useJUnitPlatform() }
+
+// Opt-in check of the real Category Suggester against a running Ollama (KONTOR_OLLAMA_URL, optional KONTOR_OLLAMA_MODEL).
+// Not part of `test` or `check`; prints accuracy and misses. See README.
+tasks.register<JavaExec>("evalSuggester") {
+    group = "verification"
+    description = "Sends real German Merchant strings to Ollama (KONTOR_OLLAMA_URL) and prints the accuracy. Needs a running Ollama."
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass = "kontor.server.SuggesterEvaluationKt"
+}
