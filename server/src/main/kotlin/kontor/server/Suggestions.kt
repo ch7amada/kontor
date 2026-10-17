@@ -61,13 +61,12 @@ interface CategorySuggester {
  * How the suggestion worker paces itself.
  * @param pollInterval how often it looks for Merchants waiting for a suggestion.
  * @param baseBackoff the wait after a Merchant's first failure; it doubles with every further failure up to [maxBackoff].
- * @param maxAttempts after this many failures for one Merchant the worker gives up on it until its next Transaction arrives.
+ *   A failing Merchant is never given up on: it stays pending and is retried every [maxBackoff] for as long as it takes.
  */
 class SuggestionSchedule(
     val pollInterval: Duration = 2.seconds,
     val baseBackoff: Duration = 30.seconds,
     val maxBackoff: Duration = 15.minutes,
-    val maxAttempts: Int = 5,
 )
 
 /** What `GET /api/status` reports about suggestions. */
@@ -82,8 +81,8 @@ internal data class SuggestionStatus(
  * Category Suggestion: a background worker asks the [CategorySuggester] about one Merchant at a time and applies the answer
  * to that Merchant's pending Transactions with a "suggested" flag. Without a Suggester nothing is queued or asked.
  *
- * A failed Merchant is retried after an exponentially growing wait measured on the [clock], and abandoned after
- * [SuggestionSchedule.maxAttempts]; other Merchants are not held back by it. The retry bookkeeping lives in memory: a
+ * A failed Merchant stays pending and is retried after an exponentially growing wait measured on the [clock], capped at
+ * [SuggestionSchedule.maxBackoff]; it is never abandoned, and other Merchants are not held back by it. The retry bookkeeping lives in memory: a
  * restart simply starts over.
  */
 internal class SuggestionService(
@@ -159,14 +158,9 @@ internal class SuggestionService(
 
     private fun recordFailure(merchant: String, e: Exception) {
         val count = (failures[merchant]?.count ?: 0) + 1
-        log.warn("Category Suggester failed for Merchant {} (attempt {} of {})", merchant, count, schedule.maxAttempts, e)
-        if (count >= schedule.maxAttempts) {
-            log.error("Giving up on a Category Suggestion for Merchant {}", merchant)
-            failures.remove(merchant)
-            transaction(db) { giveUp(merchant) }
-            return
-        }
-        val wait = minOf(schedule.baseBackoff * Math.pow(2.0, (count - 1).toDouble()), schedule.maxBackoff)
+        log.warn("Category Suggester failed for Merchant {} (attempt {}); retrying later", merchant, count, e)
+        // The exponent is bounded so the doubling cannot overflow; the cap is reached long before.
+        val wait = minOf(schedule.baseBackoff * Math.pow(2.0, (count - 1).coerceAtMost(30).toDouble()), schedule.maxBackoff)
         failures[merchant] = Failure(count, clock.now() + wait, "Vorschlag fehlgeschlagen: ${e.message ?: e::class.simpleName}")
     }
 

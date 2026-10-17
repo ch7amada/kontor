@@ -158,8 +158,8 @@ Ollama adapter); without it nothing is suggested.
 - An owner choice always wins: the worker only writes to Transactions still pending and uncategorized, in one
   database transaction, so a late answer never overwrites a Category chosen meanwhile.
 - A Suggester exception leaves the Transaction uncategorized and pending; that Merchant is retried after 30 s,
-  60 s, 120 s, 240 s (capped at 15 minutes, measured on the server clock) and abandoned after the fifth failure
-  (uncategorized until its next Transaction arrives). Other Merchants are not held back, and an idle or
+  60 s, 120 s, 240 s, ... (capped at 15 minutes, measured on the server clock) and never given up on: it stays
+  pending, and the status keeps showing the error and the next retry, until the Suggester answers. Other Merchants are not held back, and an idle or
   backing-off worker sleeps (`SuggestionSchedule.pollInterval`) instead of spinning. Retry state is in memory.
 - `GET /api/status` gains `suggestionsPending` (Merchants waiting for an answer, retries included; 0 without a
   Suggester), `suggestionsUnconfirmed` (Vorschläge), `suggestionsError` and `suggestionsRetryAt`.

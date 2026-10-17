@@ -348,27 +348,35 @@ class SuggestionsApiTest {
     }
 
     @Test
-    fun retriesBackOffAndGiveUpAfterFiveAttempts() = kontorTest {
+    fun retriesBackOffUpToFifteenMinutesAndNeverGiveUp() = kontorTest {
         rule()
+        suggester.answer("Markt Beispiel", "Lebensmittel")
         suggester.failure = RuntimeException("Ollama nicht erreichbar")
 
         pullEmail("netto-single")
-        // Attempt n+1 is due after 30 s * 2^(n-1), capped at 15 minutes: 30 s, 60 s, 120 s, 240 s.
-        val waits = listOf(30, 60, 120, 240)
+        // Attempt n+1 is due after 30 s * 2^(n-1), capped at 15 minutes, for as long as it takes.
+        val waits = listOf(30, 60, 120, 240, 480, 900, 900)
         waits.forEachIndexed { i, seconds ->
             await("attempt ${i + 1}") { suggester.calls.size == i + 1 && status().suggestionsRetryAt.let { it != null && it > clock.now } }
             clock.now += (seconds - 1).seconds
             delay(60.milliseconds)
             assertEquals(i + 1, suggester.calls.size, "retry came before its backoff of $seconds s")
+            val waiting = status()
+            assertEquals(1, waiting.suggestionsPending, "the Merchant is still waiting after ${i + 1} failures")
+            assertTrue(waiting.suggestionsError!!.contains("Ollama nicht erreichbar"))
             clock.now += 1.seconds
         }
-        awaitIdle() // the fifth failure is the last
 
-        assertEquals(5, suggester.calls.size)
-        assertNull(transactions().single().categoryId)
-        assertFalse(transactions().single().suggested)
-        delay(100.milliseconds)
-        assertEquals(5, suggester.calls.size)
+        // The Suggester comes back: the next retry succeeds.
+        await("attempt ${waits.size + 1}") { suggester.calls.size == waits.size + 1 && status().suggestionsRetryAt != null }
+        suggester.failure = null
+        clock.now += 900.seconds
+        awaitIdle()
+
+        assertEquals(waits.size + 2, suggester.calls.size)
+        assertTrue(transactions().single().suggested)
+        assertEquals(category("Lebensmittel").id, transactions().single().categoryId)
+        assertNull(status().suggestionsError)
     }
 
     @Test
