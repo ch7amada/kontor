@@ -78,15 +78,7 @@ fun Application.kontorModule(
             get("/accounts") {
                 call.respond(transaction(db) { Accounts.selectAll().orderBy(Accounts.id).map { AccountDto(it[Accounts.id], it[Accounts.name]) } })
             }
-            get("/transactions") {
-                call.respond(
-                    transaction(db) {
-                        Transactions.selectAll()
-                            .orderBy(Transactions.date to SortOrder.DESC, Transactions.id to SortOrder.DESC)
-                            .map { it.toDto() }
-                    },
-                )
-            }
+            transactionRoutes(db, clock)
             put("/transactions/{id}") {
                 val id = call.parameters["id"]?.toLongOrNull() ?: return@put call.respondError(HttpStatusCode.NotFound, "Umsatz nicht gefunden")
                 val request = call.receive<UpdateTransactionRequest>()
@@ -140,7 +132,7 @@ fun Application.kontorModule(
 internal suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String) =
     respond(status, ApiError(message))
 
-private fun ResultRow.toDto(): TransactionDto {
+internal fun ResultRow.toDto(): TransactionDto {
     val cents = this[Transactions.amountCents]
     return TransactionDto(
         id = this[Transactions.id],
