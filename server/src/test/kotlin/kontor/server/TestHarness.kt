@@ -20,9 +20,10 @@ class TestKontor(val client: HttpClient, val clock: TestClock)
 fun runServer(
     dbFile: Path,
     clock: TestClock = TestClock(Instant.parse("2026-03-14T09:30:00Z")),
+    backup: BackupConfig? = null,
     block: suspend TestKontor.() -> Unit,
 ) = testApplication {
-    application { kontorModule(openDatabase(dbFile.toString()), clock) }
+    application { kontorModule(openDatabase(dbFile.toString()), clock, backup) }
     val client = createClient { install(ContentNegotiation) { json() } }
     TestKontor(client, clock).block()
 }
@@ -34,7 +35,7 @@ fun kontorTest(
 ) {
     val dbFile = Files.createTempFile("kontor-test", ".db")
     try {
-        runServer(dbFile, clock, block)
+        runServer(dbFile, clock, block = block)
     } finally {
         Files.deleteIfExists(dbFile)
     }

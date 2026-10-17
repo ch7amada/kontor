@@ -16,6 +16,8 @@ import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import kontor.shared.AccountDto
 import kontor.shared.ApiError
+import kontor.shared.BackupStatusDto
+import kontor.shared.StatusDto
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.Direction
 import kontor.shared.Origin
@@ -31,7 +33,8 @@ import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-fun Application.kontorModule(db: Database, clock: Clock = Clock.System) {
+fun Application.kontorModule(db: Database, clock: Clock = Clock.System, backup: BackupConfig? = null) {
+    val backupJob = backup?.let { BackupJob(it, clock).also { job -> job.start(this) } }
     install(ContentNegotiation) { json() }
     install(StatusPages) {
         exception<BadRequestException> { call, _ ->
@@ -40,6 +43,9 @@ fun Application.kontorModule(db: Database, clock: Clock = Clock.System) {
     }
     routing {
         route("/api") {
+            get("/status") {
+                call.respond(StatusDto(backup = backupJob?.status ?: BackupStatusDto()))
+            }
             get("/accounts") {
                 call.respond(transaction(db) { Accounts.selectAll().orderBy(Accounts.id).map { AccountDto(it[Accounts.id], it[Accounts.name]) } })
             }
