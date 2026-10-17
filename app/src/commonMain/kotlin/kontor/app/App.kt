@@ -11,6 +11,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,12 +20,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import kontor.shared.CacheStore
+import kontor.shared.InMemoryCacheStore
 
 /**
  * @param serverUrl the Kontor server, or null if it still has to be asked for (Android, first launch).
  *   The web app passes its own origin.
  * @param onServerUrlChosen called with the entered URL so the host can remember it; null where the
  *   server URL is fixed (web), which also hides the option to change it.
+ * @param cacheStore where the offline read cache lives (a file directory on Android, `localStorage` on the web).
  * @param navigationStyle bottom bar on Android, rail on the web.
  * @param onNavController hands the navigation controller to the host (the web binds it to the browser history).
  */
@@ -31,6 +36,7 @@ import androidx.navigation.NavHostController
 fun App(
     serverUrl: String?,
     onServerUrlChosen: ((String) -> Unit)? = null,
+    cacheStore: CacheStore = InMemoryCacheStore(),
     navigationStyle: NavigationStyle = NavigationStyle.Bar,
     onNavController: suspend (NavHostController) -> Unit = {},
 ) {
@@ -40,12 +46,16 @@ fun App(
                 ServerUrlScreen(onServerUrlChosen ?: {})
             } else {
                 val api = remember(serverUrl) { KontorApi(serverUrl) }
-                Shell(
-                    api = api,
-                    navigationStyle = navigationStyle,
-                    onChangeServer = onServerUrlChosen?.let { choose -> { choose("") } },
-                    onNavController = onNavController,
-                )
+                val dataLayer = remember(api) { DataLayer(api, serverUrl, cacheStore) }
+                LaunchedEffect(dataLayer) { dataLayer.runConnectivityChecks() }
+                CompositionLocalProvider(LocalDataLayer provides dataLayer, LocalEditsEnabled provides dataLayer.online) {
+                    Shell(
+                        api = api,
+                        navigationStyle = navigationStyle,
+                        onChangeServer = onServerUrlChosen?.let { choose -> { choose("") } },
+                        onNavController = onNavController,
+                    )
+                }
             }
         }
     }
