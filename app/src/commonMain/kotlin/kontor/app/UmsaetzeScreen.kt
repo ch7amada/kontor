@@ -156,7 +156,10 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                                     Text(listOfNotNull(accounts.firstOrNull { it.id == tx.accountId }?.name, tx.note).joinToString(" · "))
                                     AssistChip(
                                         onClick = { editing = tx },
-                                        label = { Text(categories.firstOrNull { it.id == tx.categoryId }?.name ?: "Ohne Kategorie") },
+                                        label = {
+                                            val name = categories.firstOrNull { it.id == tx.categoryId }?.name ?: "Ohne Kategorie"
+                                            Text(if (tx.suggested) "$name · Vorschlag" else name)
+                                        },
                                     )
                                 }
                             },
@@ -226,6 +229,7 @@ private fun UmsatzDetailsDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(listOfNotNull(formatEuro(tx.amountCents), accountName, formatGermanDate(tx.date)).joinToString(" · "))
                 Text("Kategorie", style = MaterialTheme.typography.titleSmall)
+                if (tx.suggested) Text("Vorschlag: Speichern bestätigt die Kategorie für diesen Händler.", style = MaterialTheme.typography.bodySmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = categoryId == null, onClick = { categoryId = null }, label = { Text("Ohne Kategorie") })
                     categories.forEach { category ->
