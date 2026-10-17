@@ -134,8 +134,8 @@ Category Suggestion. A background worker asks the Category Suggester port (`Cate
 Merchant's pending Transactions at once (one call per Merchant). The Category counts in totals right away and
 the Transaction carries `suggested: true` (shown as "Vorschlag") until the owner confirms or changes it.
 `"unknown"` (or a name that is no Category) leaves it uncategorized; a Merchant with a Merchant Category is
-never sent to the Suggester. There is no Suggester by default (`suggester = null` in `Main.kt`), so nothing is
-suggested until the Ollama adapter is wired in.
+never sent to the Suggester. There is no Suggester unless `KONTOR_OLLAMA_URL` is set (then `Main.kt` wires the
+Ollama adapter); without it nothing is suggested.
 
 - `GET /api/suggestions` lists the Transactions with an unconfirmed Vorschlag.
 - `POST /api/suggestions/{id}/confirm` with `{categoryId}` confirms (the Transaction's own Category) or changes
@@ -154,6 +154,31 @@ suggested until the Ollama adapter is wired in.
   Suggester), `suggestionsUnconfirmed` (Vorschläge), `suggestionsError` and `suggestionsRetryAt`.
   Prüfen shows the pending count and error; its navigation badge still counts only unreadable emails
   (`mailbox.reviewCount`), because Vorschläge are already applied and optional to review.
+
+### The Ollama Suggester
+
+`OllamaCategorySuggester` (ADR-0005) asks a local `gemma-4-E2B-it` (4-bit) in Ollama. `docker compose up` starts an
+`ollama` service (image `ollama/ollama:0.40.6`, model `gemma4:e2b-it-q4_K_M`, pulled on first start, ~4.6 GB, kept in the
+`ollama-models` volume). It has no published port: it is reachable only as `http://ollama:11434` from the `kontor` service,
+which waits until the model is present. Ollama has no authentication, so never add a `ports:` entry to it (ADR-0001).
+
+- Environment: `KONTOR_OLLAMA_URL` (set by `docker-compose.yml`; unset means no Suggester) and `KONTOR_OLLAMA_MODEL`
+  (default `gemma4:e2b-it-q4_K_M`, from `OLLAMA_MODEL` in `.env`). Without Docker, run Ollama yourself and set the URL.
+- Each request goes to `/api/chat` with thinking off (Ollama only enforces the schema without it, ollama#18774), temperature 0,
+  `keep_alive: 30s` (the model unloads shortly after a batch) and a JSON schema whose only values are the owner's current
+  Category names plus `"unknown"`, built per call. A readable answer outside that set counts as `"unknown"`; an unreachable
+  Ollama, an error status or an unreadable answer throws, so the worker retries later. The request timeout is 120 s because a
+  cold model load on the home server is slow.
+- The prompt is `server/src/main/resources/prompts/category-suggester-v1.txt`: a German system prompt, a `---` line, then
+  few-shot examples as `Merchant => Category`. Examples whose Category no longer exists are left out of the request. A prompt
+  change goes into a new versioned file (`-v2`), not an edit.
+- `./gradlew :server:test` needs no Ollama: the adapter is tested against an in-process fake of `/api/chat`, which covers the
+  request shape and the answer handling, not what the model answers.
+- Opt-in evaluation against a real Ollama (not part of `test`): `KONTOR_OLLAMA_URL=http://localhost:11434 ./gradlew :server:evalSuggester`
+  sends the ~45 German Merchants of `server/src/test/resources/eval/merchants.tsv` (none is a few-shot example) and prints the accuracy
+  and the misses. It fails at once with a message when Ollama is unreachable or the model is not pulled. To reach the compose
+  Ollama from the host for a run, temporarily publish its port on loopback only (`127.0.0.1:11434:11434`) or run
+  `docker compose exec ollama ollama ...`; remove it again afterwards.
 
 ## Umsätze: search, edit and delete
 

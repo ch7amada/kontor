@@ -1,0 +1,49 @@
+# Real-world style German Merchant strings (as in Kontowecker emails) and the Category the owner would pick.
+# Used only by `:server:evalSuggester`. None of them is a few-shot example of the prompt (that would inflate the score).
+# Categories are the seeded ones; "unknown" = no clear Category.
+# Format: Merchant<TAB>Category
+Netto Marken-Discount	Lebensmittel
+REWE Sagt Danke	Lebensmittel
+EDEKA Center	Lebensmittel
+ALDI SUED	Lebensmittel
+LIDL DANKT	Lebensmittel
+Kaufland	Lebensmittel
+dm-drogerie markt	Lebensmittel
+Bäckerei Schmidt	Lebensmittel
+Penny Markt	Lebensmittel
+NETFLIX INTERNATIONAL	Abos
+Spotify P1A2B3	Abos
+Disney Plus	Abos
+Amazon Prime	Abos
+Apple.com/bill	Abos
+Adobe Systems	Abos
+Fitness First	Abos
+DB Fernverkehr	Transport
+DEUTSCHE BAHN	Transport
+BVG Fahrausweise	Transport
+SHELL 1234 Hamburg	Transport
+ARAL Tankstelle	Transport
+Uber BV	Transport
+FlixBus	Transport
+Lieferando.de	Restaurant
+McDonalds	Restaurant
+Burger King	Restaurant
+Pizzeria Roma	Restaurant
+Starbucks	Restaurant
+Cafe Einstein	Restaurant
+AMZN Mktp DE	Shopping
+Zalando	Shopping
+MediaMarkt	Shopping
+IKEA Deutschland	Shopping
+H&M Hennes & Mauritz	Shopping
+Stadtwerke München	Wohnen
+Vattenfall Strom	Wohnen
+Hausverwaltung Meyer	Wohnen
+Vonovia Miete	Wohnen
+Stern-Apotheke	Gesundheit
+DocMorris	Gesundheit
+Dr. med. Weber	Gesundheit
+Gehalt Muster AG	Einkommen
+Lohn/Gehalt	Einkommen
+Finanzamt Erstattung	Einkommen
+Xq7 Kzr 4711	unknown
