@@ -28,13 +28,13 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /** One Balance in an Account's sequence, in the order its email was received. */
-private class Step(val emailId: Long, val receivedAt: Instant, val date: LocalDate, val balance: Long)
+private class BalanceStep(val emailId: Long, val receivedAt: Instant, val date: LocalDate, val balance: Long)
 
 /** The Account's Balances in received order (ties broken by recording order). */
-private fun JdbcTransaction.sequence(accountId: Long): List<Step> =
+private fun JdbcTransaction.sequence(accountId: Long): List<BalanceStep> =
     BalanceSnapshots.innerJoin(ProcessedEmails).select(BalanceSnapshots.columns + ProcessedEmails.receivedAt)
         .where { BalanceSnapshots.accountId eq accountId }
-        .map { Step(it[BalanceSnapshots.emailId], Instant.parse(it[ProcessedEmails.receivedAt]), LocalDate.parse(it[BalanceSnapshots.date]), it[BalanceSnapshots.cents]) }
+        .map { BalanceStep(it[BalanceSnapshots.emailId], Instant.parse(it[ProcessedEmails.receivedAt]), LocalDate.parse(it[BalanceSnapshots.date]), it[BalanceSnapshots.cents]) }
         .sortedWith(compareBy({ it.receivedAt }, { it.emailId }))
 
 private fun JdbcTransaction.bookedByEmail(emailId: Long): Long =
@@ -67,7 +67,7 @@ internal fun JdbcTransaction.checkGaps(accountId: Long, emailId: Long, now: Inst
     }
 }
 
-private fun JdbcTransaction.checkStep(previous: Step?, step: Step, now: Instant) {
+private fun JdbcTransaction.checkStep(previous: BalanceStep?, step: BalanceStep, now: Instant) {
     if (previous == null) return
     val missing = step.balance - (previous.balance + bookedByEmail(step.emailId))
     if (missing == 0L) return
