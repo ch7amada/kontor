@@ -39,7 +39,9 @@ import kontor.shared.CreateTransactionRequest
 import kontor.shared.Destination
 import kontor.shared.Direction
 import kontor.shared.GapDto
+import kontor.shared.DataState
 import kontor.shared.OverviewDto
+import kontor.shared.StatusDto
 import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
 import kotlinx.coroutines.launch
@@ -54,24 +56,20 @@ import kotlinx.datetime.YearMonth
 @Composable
 fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefen: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
-    var overview by remember { mutableStateOf<OverviewDto?>(null) }
-    var reviewCount by remember { mutableStateOf<Int?>(null) }
+    val layer = LocalDataLayer.current
+    val editsEnabled = LocalEditsEnabled.current
     /** The month the owner switched to; null until then, meaning the server's current month. */
     var requestedMonth by remember { mutableStateOf<YearMonth?>(null) }
-    var loadError by remember { mutableStateOf(false) }
+    val overviewResource = rememberResource(
+        "api/overview", OverviewDto.serializer(), requestedMonth?.let { mapOf("month" to it.toString()) } ?: emptyMap(),
+    )
+    val overviewState = overviewResource.state
+    // The count is a nicety: if only this read fails, the rest of Übersicht still shows.
+    val reviewCount = rememberResource("api/status", StatusDto.serializer()).state.valueOrNull?.mailbox?.reviewCount
+    // Keep the last data on screen while the next month loads instead of flashing empty.
+    var overview by remember { mutableStateOf<OverviewDto?>(null) }
+    overviewState.valueOrNull?.let { overview = it }
     var filling by remember { mutableStateOf<GapDto?>(null) }
-
-    suspend fun load() {
-        try {
-            overview = api.overview(requestedMonth)
-            loadError = false
-        } catch (e: Exception) {
-            loadError = true
-        }
-        // The count is a nicety: if only this call fails, the rest of Übersicht still shows.
-        reviewCount = runCatching { api.status().mailbox.reviewCount }.getOrNull() ?: reviewCount
-    }
-    LaunchedEffect(api, requestedMonth) { load() }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -84,12 +82,13 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (loadError) {
+            if (overviewState is DataState.Stale) item { OfflineMarker(overviewState) }
+            if (overviewState is DataState.Unavailable && overview == null) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { scope.launch { load() } }) { Text("Erneut versuchen") }
+                            Button(onClick = { scope.launch { overviewResource.refresh() } }) { Text("Erneut versuchen") }
                             if (onChangeServer != null) TextButton(onClick = onChangeServer) { Text("Server-Adresse ändern") }
                         }
                     }
@@ -111,7 +110,8 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
                     items(data.openGaps, key = { it.id }) { gap ->
                         LueckeCard(
                             gap = gap,
-                            onAcknowledge = { scope.launch { runCatching { api.acknowledgeGap(gap.id) }; load() } },
+                            enabled = editsEnabled,
+                            onAcknowledge = { scope.launch { runCatching { layer.call { api.acknowledgeGap(gap.id) } }; layer.refreshAll() } },
                             onFill = { filling = gap },
                         )
                     }
@@ -126,7 +126,7 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
             gap = gap,
             onDismiss = { filling = null },
             onSave = { date, merchant, note ->
-                api.createTransaction(
+                layer.call { api.createTransaction(
                     CreateTransactionRequest(
                         accountId = giroId,
                         date = date,
@@ -135,8 +135,8 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
                         merchant = merchant,
                         note = note,
                     ),
-                )
-                load()
+                ) }
+                layer.refreshAll()
                 filling = null
             },
         )
@@ -161,7 +161,7 @@ private fun KontostandCard(overview: OverviewDto) {
 }
 
 @Composable
-private fun LueckeCard(gap: GapDto, onAcknowledge: () -> Unit, onFill: () -> Unit) {
+private fun LueckeCard(gap: GapDto, enabled: Boolean, onAcknowledge: () -> Unit, onFill: () -> Unit) {
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
@@ -170,8 +170,8 @@ private fun LueckeCard(gap: GapDto, onAcknowledge: () -> Unit, onFill: () -> Uni
             Text("Lücke: ${formatEuro(gap.missingCents)}", style = MaterialTheme.typography.titleLarge)
             Text("Zwischen ${formatGermanDate(gap.fromDate)} und ${formatGermanDate(gap.toDate)} fehlen Umsätze in dieser Höhe.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onFill) { Text("Umsatz hinzufügen") }
-                OutlinedButton(onClick = onAcknowledge) { Text("Zur Kenntnis genommen") }
+                Button(onClick = onFill, enabled = enabled) { Text("Umsatz hinzufügen") }
+                OutlinedButton(onClick = onAcknowledge, enabled = enabled) { Text("Zur Kenntnis genommen") }
             }
         }
     }
@@ -216,7 +216,7 @@ private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (L
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit) { Text("Speichern") } },
+        confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
 }
