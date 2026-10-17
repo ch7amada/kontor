@@ -24,8 +24,9 @@ internal fun currentMonth(clock: Clock): YearMonth {
 
 /**
  * The month's spending. Every Transaction of the month on every Account counts (Bargeld included, no transfer
- * handling), grouped by Category, with Transactions without a Category in one "Ohne Kategorie" bucket. Per group,
- * net spending is outgoing minus incoming (Erstattungen); a group that nets to zero or below is not spending and
+ * handling), grouped by Category, with Transactions without a Category in one "Ohne Kategorie" bucket. Per Category,
+ * net spending is outgoing minus incoming (Erstattungen); the "Ohne Kategorie" bucket counts only outgoing ones, as
+ * uncategorized income must never offset spending. A group that nets to zero or below is not spending and
  * is left out (a surplus refund never reduces another Category). The total is the sum of the kept groups, so the
  * chart adds up to it, and incoming Transactions in a Category such as Einkommen simply net below zero.
  * A Transaction belongs to the month of its own date, so a refund in a later month nets there, not against the purchase.
@@ -42,7 +43,9 @@ internal fun netSpending(
         // A categoryId without a Category row cannot happen (deleting a Category clears it); it would count as uncategorized.
         .groupBy({ it.first?.takeIf(categoryNames::containsKey) }, { -it.second })
         .mapNotNull { (categoryId, nets) ->
-            val spent = nets.sum()
+            // Without a Category an incoming Transaction is not known to be a refund (it may be a salary awaiting a
+            // Vorschlag), so the bucket counts only what left the Account.
+            val spent = if (categoryId == null) nets.filter { it > 0 }.sum() else nets.sum()
             if (spent <= 0) null else CategorySpendingDto(categoryId, categoryId?.let(categoryNames::getValue) ?: UNCATEGORIZED_LABEL, spent)
         }
         .sortedWith(compareByDescending<CategorySpendingDto> { it.spentCents }.thenBy { it.name })

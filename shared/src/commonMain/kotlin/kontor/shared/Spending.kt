@@ -9,7 +9,8 @@ const val UNCATEGORIZED_LABEL = "Ohne Kategorie"
 /**
  * One bar of the Kategorie chart. [spentCents] is the Category's net spending for the month: its outgoing
  * Transactions minus its incoming ones (Erstattungen), always greater than 0 (a Category that nets to zero or
- * below is left out). [categoryId] is null for the bucket of Transactions without a Category.
+ * below is left out). [categoryId] is null for the bucket of Transactions without a Category, which counts only
+ * outgoing Transactions.
  */
 @Serializable
 data class CategorySpendingDto(

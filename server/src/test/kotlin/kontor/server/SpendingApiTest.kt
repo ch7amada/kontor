@@ -174,16 +174,29 @@ class SpendingApiTest {
     fun uncategorizedTransactionsFormAnOhneKategorieBucket() = kontorTest(clock()) {
         add("2026-10-02", 1_500)
         add("2026-10-03", 500, account = "Bargeld")
-        add("2026-10-04", 300, Direction.IN) // an uncategorized refund nets in the same bucket
+        add("2026-10-04", 300, Direction.IN) // incoming without a Category is not known to be a refund: it nets nothing
         add("2026-10-05", 4_000, category = "Wohnen")
 
         val spending = spending()
 
         assertEquals(
-            listOf(CategorySpendingDto(categoryId("Wohnen"), "Wohnen", 4_000), CategorySpendingDto(null, UNCATEGORIZED_LABEL, 1_700)),
+            listOf(CategorySpendingDto(categoryId("Wohnen"), "Wohnen", 4_000), CategorySpendingDto(null, UNCATEGORIZED_LABEL, 2_000)),
             spending.categories,
         )
-        assertEquals(5_700L, spending.totalCents)
+        assertEquals(6_000L, spending.totalCents)
+    }
+
+    @Test
+    fun uncategorizedIncomeDoesNotWipeOutUncategorizedSpending() = kontorTest(clock()) {
+        // A salary still waiting for (or without) a Vorschlag must not cancel what left the Account.
+        add("2026-10-01", 245_000, Direction.IN, merchant = "Arbeitgeber")
+        add("2026-10-02", 1_500, merchant = "Bäckerei")
+        add("2026-10-03", 800, account = "Bargeld", merchant = "Kiosk")
+
+        val spending = spending()
+
+        assertEquals(listOf(CategorySpendingDto(null, UNCATEGORIZED_LABEL, 2_300)), spending.categories)
+        assertEquals(2_300L, spending.totalCents)
     }
 
     @Test

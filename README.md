@@ -111,8 +111,8 @@ either way. `GET /api/gaps[?state=OPEN|FILLED|ACKNOWLEDGED]` lists them; `GET /a
 
 - Every Transaction of the month on every Account counts, Bargeld included; transfers between Accounts are not recognised. A Transaction belongs to the month of its own date, so a Refund in a later month nets there, not against the original purchase.
 - Transactions are grouped by Category; those without one form the bucket "Ohne Kategorie". A Transaction with a suggested Category is counted in that Category (the suggestion is its `categoryId`).
-- A group's net spending is outgoing minus incoming (Erstattungen) in that group. A group that nets to zero or below (refunds exceed spending, or a pure income Category such as Einkommen) is not spending: it is left out of the chart and counts as 0. A surplus refund never reduces another Category.
-- `totalCents` is the sum of the groups that remain, so the chart always adds up to the shown total. It is not "all outgoing minus all incoming": a refund only offsets spending in its own Category, and income never offsets anything. Groups are sorted by amount, then name.
+- A Category's net spending is outgoing minus incoming (Erstattungen) in that Category. "Ohne Kategorie" counts only outgoing Transactions: an uncategorized incoming one (say, a salary still waiting for its Vorschlag) is not known to be a refund and never offsets anything. A group that nets to zero or below (refunds exceed spending, or a pure income Category such as Einkommen) is not spending: it is left out of the chart and counts as 0. A surplus refund never reduces another Category.
+- `totalCents` is the sum of the groups that remain, so the chart always adds up to the shown total. It is not "all outgoing minus all incoming": a refund only offsets spending in its own (real) Category, and income never offsets anything. Groups are sorted by amount, then name.
 
 ## Prüfen (Review)
 
