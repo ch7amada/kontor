@@ -61,7 +61,6 @@ import kotlinx.datetime.YearMonth
 fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefen: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val layer = LocalDataLayer.current
-    val editsEnabled = LocalEditsEnabled.current
     /** The month the owner switched to; null until then, meaning the server's current month. */
     var requestedMonth by remember { mutableStateOf<YearMonth?>(null) }
     val overviewResource = rememberResource(
@@ -114,7 +113,6 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
                     items(data.openGaps, key = { it.id }) { gap ->
                         LueckeCard(
                             gap = gap,
-                            enabled = editsEnabled,
                             onAcknowledge = {
                                 scope.launch {
                                     // The reload below shows whether it worked.
@@ -171,7 +169,8 @@ private fun KontostandCard(overview: OverviewDto) {
 }
 
 @Composable
-private fun LueckeCard(gap: GapDto, enabled: Boolean, onAcknowledge: () -> Unit, onFill: () -> Unit) {
+private fun LueckeCard(gap: GapDto, onAcknowledge: () -> Unit, onFill: () -> Unit) {
+    val enabled = LocalEditsEnabled.current
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),

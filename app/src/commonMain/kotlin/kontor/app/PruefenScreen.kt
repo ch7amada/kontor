@@ -140,7 +140,7 @@ fun PruefenScreen(api: KontorApi) {
             }
             actionError?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
             items(emails, key = { "email-${it.id}" }) { email ->
-                ReviewEmailCard(email, editsEnabled = editsEnabled, onResolve = { resolving = email }, onDismiss = { dismissing = email })
+                ReviewEmailCard(email, onResolve = { resolving = email }, onDismiss = { dismissing = email })
             }
             item {
                 Text(
@@ -168,7 +168,6 @@ fun PruefenScreen(api: KontorApi) {
                 VorschlagCard(
                     tx = tx,
                     categoryName = categories.firstOrNull { it.id == tx.categoryId }?.name ?: "Ohne Kategorie",
-                    editsEnabled = editsEnabled,
                     onConfirm = { tx.categoryId?.let { confirm(tx, it) } },
                     onChange = { changing = tx },
                 )
@@ -232,7 +231,8 @@ fun PruefenScreen(api: KontorApi) {
 }
 
 @Composable
-private fun ReviewEmailCard(email: ReviewEmailDto, editsEnabled: Boolean, onResolve: () -> Unit, onDismiss: () -> Unit) {
+private fun ReviewEmailCard(email: ReviewEmailDto, onResolve: () -> Unit, onDismiss: () -> Unit) {
+    val editsEnabled = LocalEditsEnabled.current
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(email.subject ?: "(ohne Betreff)", style = MaterialTheme.typography.titleMedium)
@@ -252,7 +252,8 @@ private fun ReviewEmailCard(email: ReviewEmailDto, editsEnabled: Boolean, onReso
 
 /** One Umsatz whose Kategorie is only a Vorschlag: "Bestätigen" keeps it, "Ändern" picks another. */
 @Composable
-private fun VorschlagCard(tx: TransactionDto, categoryName: String, editsEnabled: Boolean, onConfirm: () -> Unit, onChange: () -> Unit) {
+private fun VorschlagCard(tx: TransactionDto, categoryName: String, onConfirm: () -> Unit, onChange: () -> Unit) {
+    val editsEnabled = LocalEditsEnabled.current
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
