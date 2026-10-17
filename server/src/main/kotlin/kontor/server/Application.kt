@@ -60,12 +60,13 @@ fun Application.kontorModule(
                 call.respond(
                     StatusDto(
                         backup = backupJob?.status ?: BackupStatusDto(),
-                        mailbox = pulls?.status() ?: MailboxStatusDto(),
+                        mailbox = pulls?.status() ?: MailboxStatusDto(reviewCount = reviewCount(db)),
                         mailboxConnection = pulls?.connection(),
                     ),
                 )
             }
             importRuleRoutes(db)
+            reviewRoutes(db, clock)
             categoryRoutes(db)
             gapRoutes(db, clock)
             post("/pull") {
@@ -120,5 +121,6 @@ internal fun ResultRow.toDto(): TransactionDto {
         origin = Origin.valueOf(this[Transactions.origin]),
         createdAt = Instant.parse(this[Transactions.createdAt]),
         categoryId = this[Transactions.categoryId],
+        emailId = this[Transactions.emailId],
     )
 }

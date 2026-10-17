@@ -104,3 +104,14 @@ A Gap is filled by creating a manual Transaction on the same Account for exactly
 (`POST /api/transactions`), or acknowledged with `POST /api/gaps/{id}/acknowledge`; a record is kept
 either way. `GET /api/gaps[?state=OPEN|FILLED|ACKNOWLEDGED]` lists them; `GET /api/overview` returns the
 Übersicht data (`balances` per Account, `openGaps`) and is where later tickets add their sections.
+
+## Prüfen (Review)
+
+Emails Kontor cannot read wait in Prüfen with their original text (`GET /api/review/emails`). The owner
+either enters their Transactions by hand on a chosen Account (`POST /api/review/emails/{id}/transactions`,
+body `{accountId, transactions: [{date, amountCents, direction, merchant, note?}]}`) or marks the email
+"Kein Umsatz" (`POST /api/review/emails/{id}/dismiss`). Either way it is handled for good: handled emails
+stay recorded, so later Pulls never import them again, and handling one twice answers 409.
+Transactions entered this way are plain manual Transactions (`origin: MANUAL`, fully editable) that also
+carry the email's id (`emailId`); no Balance is recorded for them. The number of waiting emails is
+`mailbox.reviewCount` in `GET /api/status`, which is what the Prüfen badge shows.

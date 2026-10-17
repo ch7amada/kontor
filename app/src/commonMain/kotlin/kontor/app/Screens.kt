@@ -18,7 +18,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import kontor.shared.Destination
 
-/** Prüfen is a placeholder until its ticket lands. */
+/** Placeholder for a screen whose ticket has not landed yet; every screen exists now, so this is currently unused. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PlaceholderScreen(destination: Destination) {
