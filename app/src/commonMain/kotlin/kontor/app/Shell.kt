@@ -99,7 +99,7 @@ fun Shell(
                 }
             }
             NavHost(navController, startDestination = Destination.UEBERSICHT.route, modifier = Modifier.weight(1f)) {
-                composable(Destination.UEBERSICHT.route) { UebersichtScreen(api, onChangeServer) }
+                composable(Destination.UEBERSICHT.route) { UebersichtScreen(api, onChangeServer, onOpenPruefen = { open(Destination.PRUEFEN) }) }
                 composable(Destination.UMSAETZE.route) { UmsaetzeScreen(api, onChangeServer) }
                 composable(Destination.PRUEFEN.route) { PlaceholderScreen(Destination.PRUEFEN) }
                 composable(Destination.EINSTELLUNGEN.route) { EinstellungenScreen(api) }

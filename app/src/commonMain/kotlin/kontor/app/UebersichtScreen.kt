@@ -44,25 +44,34 @@ import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 
-/** Übersicht: the current Giro Kontostand and every open Lücke. Month totals and the Kategorie chart follow in ticket #11. */
+/**
+ * Übersicht: the current Giro Kontostand, the month's spending (total and per Kategorie, switchable by month),
+ * the number of emails waiting in Prüfen and every open Lücke.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
+fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefen: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     var overview by remember { mutableStateOf<OverviewDto?>(null) }
+    var reviewCount by remember { mutableStateOf<Int?>(null) }
+    /** The month the owner switched to; null until then, meaning the server's current month. */
+    var requestedMonth by remember { mutableStateOf<YearMonth?>(null) }
     var loadError by remember { mutableStateOf(false) }
     var filling by remember { mutableStateOf<GapDto?>(null) }
 
     suspend fun load() {
         try {
-            overview = api.overview()
+            overview = api.overview(requestedMonth)
             loadError = false
         } catch (e: Exception) {
             loadError = true
         }
+        // The count is a nicety: if only this call fails, the rest of Übersicht still shows.
+        reviewCount = runCatching { api.status().mailbox.reviewCount }.getOrNull() ?: reviewCount
     }
-    LaunchedEffect(api) { load() }
+    LaunchedEffect(api, requestedMonth) { load() }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -88,6 +97,13 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
             }
             overview?.let { data ->
                 item { KontostandCard(data) }
+                data.spending?.let { spending ->
+                    // Steps from the month last asked for, so quick taps don't repeat while the server answers.
+                    item { MonthSwitcher(spending.copy(month = requestedMonth ?: spending.month)) { requestedMonth = it } }
+                    item { SpendingTotalCard(spending) }
+                    item { SpendingChartCard(spending) }
+                }
+                reviewCount?.let { count -> item { ReviewCountCard(count, onOpenPruefen) } }
                 if (data.openGaps.isNotEmpty()) {
                     item {
                         Text("Lücken", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))

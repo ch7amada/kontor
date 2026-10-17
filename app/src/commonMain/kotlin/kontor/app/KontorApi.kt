@@ -6,6 +6,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -24,6 +25,7 @@ import kontor.shared.PullResultDto
 import kontor.shared.StatusDto
 import kontor.shared.TransactionDto
 import kontor.shared.UpdateTransactionRequest
+import kotlinx.datetime.YearMonth
 
 /** Thin client of the Kontor server API. */
 class KontorApi(baseUrl: String) {
@@ -67,7 +69,9 @@ class KontorApi(baseUrl: String) {
         client.delete("api/categories/$id")
     }
 
-    suspend fun overview(): OverviewDto = client.get("api/overview").body()
+    /** The Übersicht data; [month] null asks for the server's current month. */
+    suspend fun overview(month: YearMonth? = null): OverviewDto =
+        client.get("api/overview") { if (month != null) parameter("month", month.toString()) }.body()
 
     /** Marks a Lücke "zur Kenntnis genommen". */
     suspend fun acknowledgeGap(id: Long): GapDto = client.post("api/gaps/$id/acknowledge").body()

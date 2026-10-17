@@ -27,6 +27,13 @@ fun barFractions(categories: List<CategorySpendingDto>): List<Float> {
 /** [part] of [total] in whole percent, rounded half up; 0 for an empty total. */
 fun sharePercent(part: Long, total: Long): Int = if (total <= 0) 0 else ((part * 100 + total / 2) / total).toInt()
 
+/** The Prüfen line on Übersicht: how many emails wait for a decision. */
+fun reviewWaitingLabel(count: Int): String = when (count) {
+    0 -> "Keine E-Mails warten in Prüfen"
+    1 -> "1 E-Mail wartet in Prüfen"
+    else -> "$count E-Mails warten in Prüfen"
+}
+
 /** The text a screen reader gets for one bar: `Lebensmittel: 123,45 €, 25 % der Ausgaben`. */
 fun describeCategorySpending(category: CategorySpendingDto, totalCents: Long): String =
     "${category.name}: ${formatEuro(category.spentCents)}, ${sharePercent(category.spentCents, totalCents)} % der Ausgaben"

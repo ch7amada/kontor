@@ -56,6 +56,13 @@ class SpendingViewTest {
     }
 
     @Test
+    fun theReviewLineHandlesNoneOneAndMany() {
+        assertEquals("Keine E-Mails warten in Prüfen", reviewWaitingLabel(0))
+        assertEquals("1 E-Mail wartet in Prüfen", reviewWaitingLabel(1))
+        assertEquals("3 E-Mails warten in Prüfen", reviewWaitingLabel(3))
+    }
+
+    @Test
     fun aCategorysAccessibleDescriptionNamesAmountAndShare() {
         assertEquals("Lebensmittel: 123,45 €, 25 % der Ausgaben", describeCategorySpending(c("Lebensmittel", 12_345), 49_380))
     }
