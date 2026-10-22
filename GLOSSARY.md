@@ -63,10 +63,10 @@ A classification of a **Transaction** chosen by the owner, used for the monthly 
 _Avoid_: Tag, label (clashes with mailbox labels)
 
 **Category Suggestion**:
-A **Category** the app proposes for a **Merchant** that has no **Merchant Category** yet.
+A **Category** the optional local model proposes for a **Merchant** that has no **Merchant Category** yet. Off by default.
 
 **Merchant Category**:
-The **Category** the owner last gave a **Merchant**, applied automatically to that **Merchant**'s new **Transactions**.
+The **Category** the owner last gave a **Merchant**, applied automatically to that **Merchant**'s new **Transactions**. The owner can see, change and remove every saved one.
 
 ## Review
 
@@ -89,6 +89,7 @@ The UI is German-only. Use exactly these words for the terms above:
 | Merchant | Händler |
 | Category | Kategorie |
 | Category Suggestion | Vorschlag |
+| Merchant Category | Händler-Kategorie |
 | Review | Prüfen |
 | Gap | Lücke |
 | Acknowledged | Zur Kenntnis genommen |

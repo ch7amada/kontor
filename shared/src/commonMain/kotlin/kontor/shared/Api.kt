@@ -123,3 +123,11 @@ data class UpdateTransactionRequest(
 /** Confirm or change a Vorschlag (`POST /api/suggestions/{transactionId}/confirm`): [categoryId] becomes the Transaction's Category and the Merchant Category. */
 @Serializable
 data class ConfirmSuggestionRequest(val categoryId: Long)
+
+/** A Merchant Category (`GET /api/merchant-categories`): new Transactions of [merchant] (exact string) start in [categoryId]. */
+@Serializable
+data class MerchantCategoryDto(val merchant: String, val categoryId: Long)
+
+/** Change the Category of an existing Merchant Category entry (`PUT /api/merchant-categories`). */
+@Serializable
+data class MerchantCategoryRequest(val merchant: String, val categoryId: Long)

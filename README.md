@@ -143,9 +143,25 @@ carry the email's id (`emailId`); no Balance is recorded for them, but they coun
 check (see Balance and Gaps). The number of waiting emails is
 `mailbox.reviewCount` in `GET /api/status`, which is what the Prüfen badge shows.
 
-## Category Suggestion
+## Merchant Category
 
-A Transaction imported from an email whose Merchant (exact string) has no Merchant Category is queued for a
+New Transactions start without a Category. When the owner gives one a Category (in Umsätze, or when confirming a
+Vorschlag), that becomes the Merchant Category of its Merchant (exact string) and every later imported Transaction of that
+Merchant gets it automatically; the Merchant's Transactions still waiting for a Category take it at once. This is the
+default, and needs no model (ADR-0006).
+
+Einstellungen lists every saved Merchant Category (Händler-Kategorien), where each can be changed or removed:
+
+- `GET /api/merchant-categories` lists them as `{merchant, categoryId}`, by Merchant.
+- `PUT /api/merchant-categories` with `{merchant, categoryId}` changes an existing entry (404 for an unknown Merchant or
+  Category). Like an owner choice on a Transaction, the Merchant's pending and suggested Transactions take it too;
+  Transactions that already have a Category keep it.
+- `DELETE /api/merchant-categories?merchant=...` removes an entry (204, or 404): new Transactions of that Merchant then
+  start uncategorized again. Existing Transactions keep their Category.
+
+## Category Suggestion (optional)
+
+Off by default (ADR-0006). A Transaction imported from an email whose Merchant (exact string) has no Merchant Category is queued for a
 Category Suggestion. A background worker asks the Category Suggester port (`CategorySuggester` in
 `Suggestions.kt`: `suggest(merchant, categoryNames): String`, answering one of the Category names or
 `"unknown"`) about one Merchant at a time, never from a Pull or a request, and applies the answer to all of that
@@ -175,12 +191,13 @@ Ollama adapter); without it nothing is suggested.
 
 ### The Ollama Suggester
 
-`OllamaCategorySuggester` (ADR-0005) asks a local `gemma-4-E2B-it` (4-bit) in Ollama. `docker compose up` starts an
+`OllamaCategorySuggester` (ADR-0005) asks a local `gemma-4-E2B-it` (4-bit) in Ollama. It is opt-in: set
+`COMPOSE_PROFILES=llm` and `KONTOR_OLLAMA_URL=http://ollama:11434` in `.env` (see `.env.example`). Then `docker compose up` starts an
 `ollama` service (image `ollama/ollama:0.40.6`, model `gemma4:e2b-it-q4_K_M`, pulled on first start, ~4.6 GB, kept in the
 `ollama-models` volume). It has no published port: it is reachable only as `http://ollama:11434` from the `kontor` service,
 which waits until the model is present. Ollama has no authentication, so never add a `ports:` entry to it (ADR-0001).
 
-- Environment: `KONTOR_OLLAMA_URL` (set by `docker-compose.yml`; unset means no Suggester) and `KONTOR_OLLAMA_MODEL`
+- Environment: `KONTOR_OLLAMA_URL` (from `.env`; unset means no Suggester) and `KONTOR_OLLAMA_MODEL`
   (default `gemma4:e2b-it-q4_K_M`, from `OLLAMA_MODEL` in `.env`). Without Docker, run Ollama yourself and set the URL.
 - Each request goes to `/api/chat` with thinking off (Ollama only enforces the schema without it, ollama#18774), temperature 0,
   `keep_alive: 30s` (the model unloads shortly after a batch) and a JSON schema whose only values are the owner's current

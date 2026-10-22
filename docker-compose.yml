@@ -16,8 +16,9 @@ services:
       # Only for a provider other than Gmail (default imap.gmail.com, port 993, TLS):
       KONTOR_MAILBOX_HOST: ${KONTOR_MAILBOX_HOST:-}
       KONTOR_MAILBOX_PORT: ${KONTOR_MAILBOX_PORT:-}
-      # The Category Suggester (ADR-0005): Ollama on the compose network, not reachable from outside it.
-      KONTOR_OLLAMA_URL: http://ollama:11434
+      # The optional Category Suggester (ADR-0005, ADR-0006): off unless .env enables the `llm` profile and sets
+      # KONTOR_OLLAMA_URL=http://ollama:11434 (Ollama on the compose network, not reachable from outside it).
+      KONTOR_OLLAMA_URL: ${KONTOR_OLLAMA_URL:-}
       KONTOR_OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:e2b-it-q4_K_M}
     ports:
       # Bound to the Tailscale address only, never to 0.0.0.0. Set KONTOR_BIND_ADDR in .env.
@@ -26,11 +27,14 @@ services:
       - kontor-data:/data
     depends_on:
       ollama:
-        # Healthy means the model is pulled. The first start waits for the ~4.6 GB download, so suggestions
-        # never start (and never burn their retries) against a model that is not there yet.
+        # Only with the `llm` profile. Healthy means the model is pulled. The first start waits for the ~4.6 GB
+        # download, so suggestions never start (and never burn their retries) against a model that is not there yet.
         condition: service_healthy
+        required: false
 
   ollama:
+    # Optional (ADR-0006): started only with the `llm` profile (COMPOSE_PROFILES=llm in .env).
+    profiles: ["llm"]
     # Pinned image. No `ports:` on purpose: Ollama has no authentication, so it is reachable only from the
     # compose network (http://ollama:11434), i.e. only by the kontor service.
     image: ollama/ollama:0.40.6

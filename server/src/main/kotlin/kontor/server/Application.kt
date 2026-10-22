@@ -83,6 +83,7 @@ fun Application.kontorModule(
             importRuleRoutes(db)
             reviewRoutes(db, clock)
             categoryRoutes(db)
+            merchantCategoryRoutes(db)
             suggestionRoutes(db)
             gapRoutes(db, clock)
             post("/pull") {

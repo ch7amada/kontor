@@ -1,5 +1,7 @@
 # Deterministic extraction, local LLM only for category suggestions
 
+_Amended by ADR-0006: the local model is now opt-in; by default Categories come only from Merchant Categories._
+
 The Sparkasse Kontowecker email is a fixed template (`<Merchant>: <amount> EUR` lines plus `Neuer Saldo`). Kontor therefore reads Transactions with plain code, and an email in an unrecognized format goes to Review. A local model (`gemma-4-E2B-it` in Ollama) is used only to propose a Category for Merchants that have none yet. Its output is limited by schema to the owner's Category names or "unknown". No email content leaves the owner's network.
 
 ## Considered Options

@@ -2,6 +2,8 @@ package kontor.app
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -10,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
@@ -45,6 +49,7 @@ import kontor.shared.ImportRuleDto
 import kontor.shared.ImportRuleRequest
 import kontor.shared.MailboxConnectionDto
 import kontor.shared.MailboxStatusDto
+import kontor.shared.MerchantCategoryDto
 import kontor.shared.PullResultDto
 import kontor.shared.SelectorType
 import kontor.shared.StatusDto
@@ -64,8 +69,8 @@ private val SelectorType.label: String
         SelectorType.SENDER -> "Absender"
     }
 
-/** Einstellungen: the Postfach (status, "Jetzt abrufen") and the Importregeln. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+/** Einstellungen: the Postfach (status, "Jetzt abrufen"), the Importregeln, the Kategorien and the Händler-Kategorien. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun EinstellungenScreen(api: KontorApi) {
     val scope = rememberCoroutineScope()
@@ -74,11 +79,13 @@ fun EinstellungenScreen(api: KontorApi) {
     val accountsResource = rememberResource("api/accounts", ListSerializer(AccountDto.serializer()))
     val rulesResource = rememberResource("api/import-rules", ListSerializer(ImportRuleDto.serializer()))
     val categoriesResource = rememberResource("api/categories", ListSerializer(CategoryDto.serializer()))
+    val merchantCategoriesResource = rememberResource("api/merchant-categories", ListSerializer(MerchantCategoryDto.serializer()))
     val statusResource = rememberResource("api/status", StatusDto.serializer())
-    val states = listOf(accountsResource.state, rulesResource.state, categoriesResource.state, statusResource.state)
+    val states = listOf(accountsResource.state, rulesResource.state, categoriesResource.state, merchantCategoriesResource.state, statusResource.state)
     val accounts = accountsResource.state.valueOrNull.orEmpty()
     val rules = rulesResource.state.valueOrNull
     val categories = categoriesResource.state.valueOrNull
+    val merchantCategories = merchantCategoriesResource.state.valueOrNull
     val server = statusResource.state.valueOrNull
     val status = server?.mailbox
     val connection = server?.mailboxConnection
@@ -92,11 +99,14 @@ fun EinstellungenScreen(api: KontorApi) {
     var deleting by remember { mutableStateOf<ImportRuleDto?>(null) }
     var categoryDialog by remember { mutableStateOf<CategoryDialogState?>(null) }
     var deletingCategory by remember { mutableStateOf<CategoryDto?>(null) }
+    var changingMerchant by remember { mutableStateOf<MerchantCategoryDto?>(null) }
+    var removingMerchant by remember { mutableStateOf<MerchantCategoryDto?>(null) }
 
     suspend fun reload() {
         accountsResource.refresh()
         rulesResource.refresh()
         categoriesResource.refresh()
+        merchantCategoriesResource.refresh()
         statusResource.refresh()
     }
 
@@ -181,6 +191,29 @@ fun EinstellungenScreen(api: KontorApi) {
             item {
                 Button(onClick = { categoryDialog = CategoryDialogState.Add }, enabled = editsEnabled) { Text("Kategorie hinzufügen") }
             }
+            item { SectionTitle("Händler-Kategorien") }
+            item {
+                Text(
+                    "Gibst du einem Umsatz eine Kategorie, bekommen neue Umsätze desselben Händlers sie automatisch.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (merchantCategories?.isEmpty() == true) {
+                item { Text("Noch keine Händler-Kategorien.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(merchantCategories.orEmpty(), key = { "merchant-${it.merchant}" }) { entry ->
+                ListItem(
+                    headlineContent = { Text(entry.merchant) },
+                    supportingContent = { Text(categories.orEmpty().firstOrNull { it.id == entry.categoryId }?.name ?: "?") },
+                    trailingContent = {
+                        Row {
+                            TextButton(onClick = { changingMerchant = entry }, enabled = editsEnabled) { Text("Ändern") }
+                            TextButton(onClick = { removingMerchant = entry }, enabled = editsEnabled) { Text("Löschen") }
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                )
+            }
         }
     }
 
@@ -229,6 +262,54 @@ fun EinstellungenScreen(api: KontorApi) {
                 }, enabled = editsEnabled) { Text("Löschen") }
             },
             dismissButton = { TextButton(onClick = { deletingCategory = null }) { Text("Abbrechen") } },
+        )
+    }
+    changingMerchant?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { changingMerchant = null },
+            title = { Text("Kategorie für ${entry.merchant}") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Gilt für neue Umsätze dieses Händlers. Bisherige Umsätze behalten ihre Kategorie.")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        categories.orEmpty().forEach { category ->
+                            FilterChip(
+                                selected = category.id == entry.categoryId,
+                                onClick = {
+                                    scope.launch {
+                                        // The reload below shows what was saved.
+                                        writeError(SAVE_FAILED) { layer.call { api.changeMerchantCategory(entry.merchant, category.id) } }
+                                        layer.refreshAll()
+                                        changingMerchant = null
+                                    }
+                                },
+                                enabled = editsEnabled,
+                                label = { Text(category.name) },
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { changingMerchant = null }) { Text("Abbrechen") } },
+        )
+    }
+    removingMerchant?.let { entry ->
+        AlertDialog(
+            onDismissRequest = { removingMerchant = null },
+            title = { Text("Händler-Kategorie für „${entry.merchant}“ löschen?") },
+            text = { Text("Neue Umsätze dieses Händlers kommen dann ohne Kategorie an. Bisherige Umsätze behalten ihre Kategorie.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        // The reload below shows whether it still exists.
+                        writeError(SAVE_FAILED) { layer.call { api.removeMerchantCategory(entry.merchant) } }
+                        layer.refreshAll()
+                        removingMerchant = null
+                    }
+                }, enabled = editsEnabled) { Text("Löschen") }
+            },
+            dismissButton = { TextButton(onClick = { removingMerchant = null }) { Text("Abbrechen") } },
         )
     }
     deleting?.let { rule ->

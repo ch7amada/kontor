@@ -3,6 +3,7 @@ package kontor.server
 import io.ktor.client.call.body
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -15,6 +16,8 @@ import kontor.shared.CategoryRequest
 import kontor.shared.CreateTransactionRequest
 import kontor.shared.Direction
 import kontor.shared.ImportRuleRequest
+import kontor.shared.MerchantCategoryDto
+import kontor.shared.MerchantCategoryRequest
 import kontor.shared.SelectorType
 import kontor.shared.TransactionDto
 import kontor.shared.UpdateTransactionRequest
@@ -290,5 +293,72 @@ class CategoriesApiTest {
         } finally {
             Files.deleteIfExists(file)
         }
+    }
+
+    // --- The Merchant Category list ----------------------------------------------------------------------------
+
+    private suspend fun TestKontor.merchantCategories(): List<MerchantCategoryDto> = client.get("/api/merchant-categories").body()
+
+    private suspend fun TestKontor.changeMerchantCategory(merchant: String, categoryId: Long) = client.put("/api/merchant-categories") {
+        contentType(ContentType.Application.Json)
+        setBody(MerchantCategoryRequest(merchant, categoryId))
+    }
+
+    private suspend fun TestKontor.removeMerchantCategory(merchant: String) =
+        client.delete("/api/merchant-categories") { parameter("merchant", merchant) }
+
+    @Test
+    fun theListShowsEveryMerchantCategoryByMerchant() = kontorTest {
+        val food = category("Lebensmittel")
+        val shopping = category("Shopping")
+        update(manual("zeitung am Eck").id, shopping.id)
+        update(manual("Markt Beispiel").id, food.id)
+        manual("Ohne Wahl")
+
+        assertEquals(
+            listOf(MerchantCategoryDto("Markt Beispiel", food.id), MerchantCategoryDto("zeitung am Eck", shopping.id)),
+            merchantCategories(),
+        )
+    }
+
+    @Test
+    fun changingAnEntryAppliesToNewImports() = kontorTest {
+        rule()
+        pullEmail("netto-single", 1)
+        val first = transactions().single()
+        update(first.id, category("Lebensmittel").id)
+
+        assertEquals(HttpStatusCode.OK, changeMerchantCategory("Markt Beispiel", category("Shopping").id).status)
+        pullEmail("netto-single", 2)
+
+        assertEquals(listOf(MerchantCategoryDto("Markt Beispiel", category("Shopping").id)), merchantCategories())
+        val (old, new) = transactions().sortedBy { it.id }
+        assertEquals(category("Lebensmittel").id, old.categoryId) // existing Transactions keep their Category
+        assertEquals(category("Shopping").id, new.categoryId)
+    }
+
+    @Test
+    fun removingAnEntryLeavesNewImportsUncategorized() = kontorTest {
+        rule()
+        pullEmail("netto-single", 1)
+        val food = category("Lebensmittel")
+        update(transactions().single().id, food.id)
+
+        assertEquals(HttpStatusCode.NoContent, removeMerchantCategory("Markt Beispiel").status)
+        pullEmail("netto-single", 2)
+
+        assertEquals(emptyList(), merchantCategories())
+        assertEquals(listOf(food.id, null), transactions().sortedBy { it.id }.map { it.categoryId })
+    }
+
+    @Test
+    fun unknownMerchantCategoryEntriesAreNotFound() = kontorTest {
+        update(manual("Markt Beispiel").id, category("Lebensmittel").id)
+
+        assertEquals(HttpStatusCode.NotFound, changeMerchantCategory("Unbekannt", category("Shopping").id).status)
+        assertEquals(HttpStatusCode.NotFound, changeMerchantCategory("Markt Beispiel", 9999).status)
+        assertEquals(HttpStatusCode.NotFound, removeMerchantCategory("Unbekannt").status)
+        assertEquals(HttpStatusCode.BadRequest, client.delete("/api/merchant-categories").status)
+        assertEquals(listOf(MerchantCategoryDto("Markt Beispiel", category("Lebensmittel").id)), merchantCategories())
     }
 }

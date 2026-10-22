@@ -26,6 +26,7 @@ import kontor.shared.CreateTransactionRequest
 import kontor.shared.GapDto
 import kontor.shared.ImportRuleDto
 import kontor.shared.ImportRuleRequest
+import kontor.shared.MerchantCategoryRequest
 import kontor.shared.OverviewDto
 import kontor.shared.PullResultDto
 import kontor.shared.ResolveEmailRequest
@@ -113,6 +114,19 @@ class KontorApi(baseUrl: String) {
 
     suspend fun deleteCategory(id: Long) {
         client.delete("api/categories/$id")
+    }
+
+    /** Gives the Händler's new Umsätze [categoryId] from now on (an existing Händler-Kategorie only). */
+    suspend fun changeMerchantCategory(merchant: String, categoryId: Long) {
+        client.put("api/merchant-categories") {
+            contentType(ContentType.Application.Json)
+            setBody(MerchantCategoryRequest(merchant, categoryId))
+        }
+    }
+
+    /** Forgets the Händler-Kategorie: the Händler's new Umsätze start without a Kategorie. */
+    suspend fun removeMerchantCategory(merchant: String) {
+        client.delete("api/merchant-categories") { parameter("merchant", merchant) }
     }
 
     /** The Umsätze with an unconfirmed Vorschlag. */

@@ -10,6 +10,8 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.put
 import kontor.shared.CategoryDto
 import kontor.shared.CategoryRequest
+import kontor.shared.MerchantCategoryDto
+import kontor.shared.MerchantCategoryRequest
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -26,7 +28,8 @@ import org.jetbrains.exposed.v1.jdbc.upsert
 
 /**
  * The Category a new Transaction of [merchant] starts with: its Merchant Category, or null (uncategorized).
- * The one place that decides this. A Merchant without one starts uncategorized and is queued for a Category Suggestion (see `Suggestions.kt`).
+ * The one place that decides this. A Merchant without one starts uncategorized; it is queued for a Category Suggestion,
+ * which only an optional Suggester answers (see `Suggestions.kt`).
  */
 internal fun JdbcTransaction.categoryForMerchant(merchant: String): Long? =
     MerchantCategories.selectAll().where { MerchantCategories.merchant eq merchant }
@@ -90,6 +93,45 @@ fun Route.categoryRoutes(db: Database) {
             Categories.deleteWhere { Categories.id eq id }
         }
         if (removed == 0) call.respondError(HttpStatusCode.NotFound, "Kategorie nicht gefunden")
+        else call.respond(HttpStatusCode.NoContent)
+    }
+}
+
+/**
+ * The saved Merchant Categories, by Merchant. Entries are made by the owner's Category choices on Transactions; here they
+ * can be changed (like an owner choice on a Transaction, it also settles the Merchant's pending and suggested Transactions)
+ * or removed (new Transactions of that Merchant then start uncategorized; existing Transactions keep their Category).
+ */
+fun Route.merchantCategoryRoutes(db: Database) {
+    get("/merchant-categories") {
+        call.respond(
+            transaction(db) {
+                MerchantCategories.selectAll().map { MerchantCategoryDto(it[MerchantCategories.merchant], it[MerchantCategories.categoryId]) }
+                    .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.merchant })
+            },
+        )
+    }
+    put("/merchant-categories") {
+        val request = call.receive<MerchantCategoryRequest>()
+        val outcome = transaction(db) {
+            when {
+                categoryForMerchant(request.merchant) == null -> "Händler-Kategorie nicht gefunden"
+                !categoryExists(request.categoryId) -> "Kategorie nicht gefunden"
+                else -> {
+                    rememberMerchantCategory(request.merchant, request.categoryId)
+                    settleMerchant(request.merchant, request.categoryId)
+                    null
+                }
+            }
+        }
+        if (outcome != null) call.respondError(HttpStatusCode.NotFound, outcome)
+        else call.respond(MerchantCategoryDto(request.merchant, request.categoryId))
+    }
+    delete("/merchant-categories") {
+        val merchant = call.request.queryParameters["merchant"]
+            ?: return@delete call.respondError(HttpStatusCode.BadRequest, "Händler fehlt")
+        val removed = transaction(db) { MerchantCategories.deleteWhere { MerchantCategories.merchant eq merchant } }
+        if (removed == 0) call.respondError(HttpStatusCode.NotFound, "Händler-Kategorie nicht gefunden")
         else call.respond(HttpStatusCode.NoContent)
     }
 }
