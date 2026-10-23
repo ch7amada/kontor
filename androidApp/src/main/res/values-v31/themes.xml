@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Android 12+ draws its own splash from these: the launcher mark on the app's surface color, so the splash
+        hands over to the first Compose frame without a color change. Otherwise as in values/themes.xml.
+    -->
+    <style name="Theme.Kontor" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/kontor_surface</item>
+        <item name="android:windowSplashScreenBackground">@color/kontor_surface</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

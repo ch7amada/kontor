@@ -2,4 +2,6 @@
 <resources>
     <!-- The light surface of KontorTheme (app/.../Theme.kt), shown until Compose draws; change both together. -->
     <color name="kontor_surface">#FCF8FF</color>
+    <!-- Launcher icon background behind the indigo mark: the primary palette's tone 90, the same in light and dark. -->
+    <color name="kontor_icon_background">#E0E0FF</color>
 </resources>
