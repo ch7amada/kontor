@@ -56,7 +56,7 @@ fun Application.kontorModule(
 ) {
     val backupJob = backup?.let { BackupJob(it, clock).also { job -> job.start(this) } }
     install(ContentNegotiation) { json() }
-    val pulls = mailbox?.let { PullService(db, it, clock, bankDomain) }
+    val pulls = mailbox?.let { PullService(db, it, clock, bankDomain, queueSuggestions = suggester != null) }
     if (pulls != null && pullSchedule != null) pulls.startSchedule(this, pullSchedule)
     val suggestions = SuggestionService(db, suggester, clock, suggestionSchedule).also { it.start(this) }
     install(StatusPages) {

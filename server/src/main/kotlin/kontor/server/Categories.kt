@@ -28,8 +28,8 @@ import org.jetbrains.exposed.v1.jdbc.upsert
 
 /**
  * The Category a new Transaction of [merchant] starts with: its Merchant Category, or null (uncategorized).
- * The one place that decides this. A Merchant without one starts uncategorized; it is queued for a Category Suggestion,
- * which only an optional Suggester answers (see `Suggestions.kt`).
+ * The one place that decides this. A Merchant without one starts uncategorized; only if the optional Suggester is
+ * configured is it queued for a Category Suggestion (see `Suggestions.kt`).
  */
 internal fun JdbcTransaction.categoryForMerchant(merchant: String): Long? =
     MerchantCategories.selectAll().where { MerchantCategories.merchant eq merchant }

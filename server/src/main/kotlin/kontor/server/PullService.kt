@@ -41,6 +41,8 @@ class PullService(
     private val mailbox: Mailbox,
     private val clock: Clock,
     private val bankDomain: String = DEFAULT_BANK_DOMAIN,
+    /** Whether a Category Suggester is configured, so new Merchants' Transactions are queued for it. */
+    private val queueSuggestions: Boolean = false,
 ) {
     private val log = LoggerFactory.getLogger(PullService::class.java)
     private val singleFlight = Mutex()
@@ -185,7 +187,7 @@ class PullService(
             when (val result = extract(row[ProcessedEmails.raw])) {
                 is Extraction.Readable -> {
                     transaction(db) {
-                        applyExtraction(emailId, row[ProcessedEmails.accountId], receivedAt.toLocalDateTime(KONTOR_ZONE).date, result, clock.now())
+                        applyExtraction(emailId, row[ProcessedEmails.accountId], receivedAt.toLocalDateTime(KONTOR_ZONE).date, result, clock.now(), queueSuggestions)
                     }
                     created += result.lines.size
                 }

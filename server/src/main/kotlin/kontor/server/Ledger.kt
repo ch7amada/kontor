@@ -12,6 +12,7 @@ import kotlin.time.Instant
  * Applies an extracted email: creates its Transactions, records its Balance and marks the email
  * [EmailState.EXTRACTED]. Runs inside the caller's database transaction so it is all-or-nothing.
  * After the Balance is recorded the Gap check runs (see [checkGaps]).
+ * A Transaction whose Merchant has no Merchant Category is queued for a Category Suggestion only if [queueSuggestions].
  */
 internal fun JdbcTransaction.applyExtraction(
     emailId: Long,
@@ -19,6 +20,7 @@ internal fun JdbcTransaction.applyExtraction(
     date: LocalDate,
     extraction: Extraction.Readable,
     now: Instant,
+    queueSuggestions: Boolean,
 ) {
     extraction.lines.forEach { line ->
         val merchantCategory = categoryForMerchant(line.merchant)
@@ -31,7 +33,7 @@ internal fun JdbcTransaction.applyExtraction(
             it[createdAt] = now.toString()
             it[Transactions.emailId] = emailId
             it[categoryId] = merchantCategory
-            it[suggestion] = if (merchantCategory == null) SUGGESTION_PENDING else null
+            it[suggestion] = if (merchantCategory == null && queueSuggestions) SUGGESTION_PENDING else null
         }
     }
     BalanceSnapshots.insert {

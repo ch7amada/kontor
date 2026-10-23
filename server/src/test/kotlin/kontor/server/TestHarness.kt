@@ -17,7 +17,10 @@ class TestClock(var now: Instant) : Clock {
 
 class TestKontor(val client: HttpClient, val clock: TestClock, val mailbox: FakeMailbox, val suggester: FakeSuggester)
 
-/** Runs the real Ktor application in-process on [dbFile], with a controllable clock and a fake Mailbox. */
+/**
+ * Runs the real Ktor application in-process on [dbFile], with a controllable clock and a fake Mailbox.
+ * Without [withSuggester] the server runs with no Category Suggester at all ([suggester] is then never called).
+ */
 fun runServer(
     dbFile: Path,
     clock: TestClock = TestClock(Instant.parse("2026-03-14T09:30:00Z")),
@@ -25,13 +28,14 @@ fun runServer(
     mailbox: FakeMailbox = FakeMailbox(),
     pullSchedule: PullSchedule? = null,
     suggester: FakeSuggester = FakeSuggester(),
+    withSuggester: Boolean = true,
     bankDomain: String = DEFAULT_BANK_DOMAIN,
     block: suspend TestKontor.() -> Unit,
 ) = testApplication {
     application {
         kontorModule(
             openDatabase(dbFile.toString()), clock, backup, mailbox, pullSchedule,
-            suggester = suggester, suggestionSchedule = SuggestionSchedule(pollInterval = 5.milliseconds), bankDomain = bankDomain,
+            suggester = suggester.takeIf { withSuggester }, suggestionSchedule = SuggestionSchedule(pollInterval = 5.milliseconds), bankDomain = bankDomain,
         )
     }
     val client = createClient { install(ContentNegotiation) { json() } }

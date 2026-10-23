@@ -79,7 +79,8 @@ internal data class SuggestionStatus(
 
 /**
  * Category Suggestion: a background worker asks the [CategorySuggester] about one Merchant at a time and applies the answer
- * to that Merchant's pending Transactions with a "suggested" flag. Without a Suggester nothing is queued or asked.
+ * to that Merchant's pending Transactions with a "suggested" flag. Without a Suggester nothing is queued or asked, and
+ * whatever an earlier run left queued is dropped at start.
  *
  * A failed Merchant stays pending and is retried after an exponentially growing wait measured on the [clock], capped at
  * [SuggestionSchedule.maxBackoff]; it is never abandoned, and other Merchants are not held back by it. The retry bookkeeping lives in memory: a
@@ -97,7 +98,11 @@ internal class SuggestionService(
     private val failures = ConcurrentHashMap<String, Failure>()
 
     fun start(app: Application) {
-        if (suggester == null) return
+        if (suggester == null) {
+            // Left over from a run with a Suggester: nothing will answer them, and a later Suggester must not pick them up.
+            transaction(db) { Transactions.update({ Transactions.suggestion eq SUGGESTION_PENDING }) { it[suggestion] = null } }
+            return
+        }
         app.launch {
             while (isActive) {
                 val worked = try {

@@ -20,6 +20,7 @@ import kontor.shared.TransactionDto
 import kontor.shared.UpdateTransactionRequest
 import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
+import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -392,6 +393,51 @@ class SuggestionsApiTest {
         awaitIdle()
 
         assertEquals(setOf("Bäckerei Muster"), suggestions().map { it.merchant }.toSet())
+    }
+
+    // --- without a Suggester ------------------------------------------------------------------------------------------
+
+    @Test
+    fun withoutASuggesterNothingIsQueuedForALaterOne() {
+        val file = Files.createTempFile("kontor-test", ".db")
+        try {
+            runServer(file, withSuggester = false) {
+                rule()
+                pullEmail("netto-single")
+            }
+            val later = FakeSuggester()
+            runServer(file, suggester = later) {
+                delay(100.milliseconds) // a queued Merchant would have been asked by now
+                assertEquals(0, status().suggestionsPending)
+            }
+            assertEquals(emptyList(), later.calls.toList())
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
+    fun aRunWithoutASuggesterDropsWhatAnEarlierRunLeftQueued() {
+        val file = Files.createTempFile("kontor-test", ".db")
+        try {
+            val failing = FakeSuggester().apply { failure = RuntimeException("Ollama nicht erreichbar") }
+            runServer(file, suggester = failing) {
+                rule()
+                pullEmail("netto-single")
+                await("the failed call") { status().suggestionsError != null }
+                assertEquals(1, status().suggestionsPending)
+            }
+            runServer(file, withSuggester = false) {}
+            val later = FakeSuggester()
+            runServer(file, suggester = later) {
+                delay(100.milliseconds)
+                assertEquals(0, status().suggestionsPending)
+                assertNull(transactions().single().categoryId)
+            }
+            assertEquals(emptyList(), later.calls.toList())
+        } finally {
+            Files.deleteIfExists(file)
+        }
     }
 
     // --- editing and deleting through the Umsätze routes ------------------------------------------------------------
