@@ -19,6 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -36,7 +38,6 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleFloatingActionButton
@@ -57,9 +58,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
 import kontor.shared.AccountKind
@@ -193,11 +196,21 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
             // Pinned under the top app bar, so search and filters stay at hand while the list scrolls.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SearchField(query, onQuery = { query = it })
+                // The chips scroll edge to edge; at rest they line up with the 16dp side padding.
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    Modifier.bleedHorizontally(16.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    // First, so it is in view whenever there is something to reset.
+                    if (filtered) {
+                        AssistChip(
+                            onClick = { query = ""; monthFilter = null; categoryFilter = null; accountFilter = null },
+                            label = { Text("Zurücksetzen") },
+                            leadingIcon = { Icon(KontorIcons.Close, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
+                            shape = CircleShape,
+                        )
+                    }
                     FilterDropdown(
                         label = "Kategorie",
                         allLabel = "Alle Kategorien",
@@ -219,11 +232,6 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                         selected = accountFilter,
                         onSelect = { accountFilter = it },
                     )
-                    if (filtered) {
-                        TextButton(onClick = { query = ""; monthFilter = null; categoryFilter = null; accountFilter = null }) {
-                            Text("Zurücksetzen")
-                        }
-                    }
                 }
             }
         },
@@ -327,6 +335,14 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
             )
         }
     }
+}
+
+/** Widens a row by [by] on both sides, past the list's side padding, so its scrolling content reaches the edges. */
+private fun Modifier.bleedHorizontally(by: Dp) = layout { measurable, constraints ->
+    val extra = by.roundToPx()
+    val width = constraints.maxWidth + 2 * extra
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
 }
 
 /** The pill-shaped search field above the list. */
