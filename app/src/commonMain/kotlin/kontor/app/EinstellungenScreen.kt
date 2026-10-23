@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -279,7 +278,7 @@ fun EinstellungenScreen(api: KontorApi, serverUrl: String, onChangeServer: (() -
         )
     }
     changingMerchant?.let { entry ->
-        AlertDialog(
+        KontorDialog(
             onDismissRequest = { changingMerchant = null; merchantError = null },
             icon = { NameAvatar(entry.merchant, size = 56.dp) },
             title = { DialogTitle("Kategorie für ${entry.merchant}") },
@@ -442,7 +441,7 @@ private fun EmptyHint(text: String) {
 private fun ConfirmDeleteDialog(title: String, text: String, onDismiss: () -> Unit, onDelete: suspend () -> Unit) {
     val scope = rememberCoroutineScope()
     val layer = LocalDataLayer.current
-    AlertDialog(
+    KontorDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Delete, contentDescription = null) },
         iconContentColor = MaterialTheme.colorScheme.error,
@@ -493,7 +492,7 @@ private fun CategoryNameDialog(
         }
     }
 
-    AlertDialog(
+    KontorDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Label, contentDescription = null) },
         title = { DialogTitle(title) },
@@ -555,7 +554,7 @@ private fun ImportRuleDialog(
         }
     }
 
-    AlertDialog(
+    KontorDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Mail, contentDescription = null) },
         title = { DialogTitle(if (initial == null) "Neue Importregel" else "Importregel bearbeiten") },

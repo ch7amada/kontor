@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonDefaults
@@ -527,7 +526,7 @@ private fun UmsatzDialog(
         scope.launch { error = writeError(SAVE_FAILED) { onSave(request) } }
     }
 
-    AlertDialog(
+    KontorDialog(
         onDismissRequest = onDismiss,
         icon = { NameAvatar(tx.merchant, size = 56.dp) },
         title = { DialogTitle(if (imported) tx.merchant else "Umsatz bearbeiten", maxLines = 2) },
@@ -589,7 +588,7 @@ private fun UmsatzDialog(
     )
 
     if (confirmDelete) {
-        AlertDialog(
+        KontorDialog(
             onDismissRequest = { confirmDelete = false },
             icon = { Icon(KontorIcons.Delete, contentDescription = null) },
             iconContentColor = MaterialTheme.colorScheme.error,
@@ -680,7 +679,7 @@ private fun NewUmsatzDialog(
         scope.launch { error = writeError(SAVE_FAILED) { onSave(request) } }
     }
 
-    AlertDialog(
+    KontorDialog(
         onDismissRequest = onDismiss,
         icon = {
             ShapeIcon(

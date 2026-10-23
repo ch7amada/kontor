@@ -1,0 +1,102 @@
+package kontor.app
+
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+/**
+ * The window of a [KontorDialog]: on Android it spans the screen edge to edge, so the dialog itself can keep clear of
+ * the system bars and the keyboard (a platform-sized dialog window ignores the keyboard on Android 12+).
+ */
+internal expect fun edgeToEdgeDialogProperties(): DialogProperties
+
+/**
+ * An alert dialog (icon, title, content, actions; laid out as the M3 AlertDialog) that always fits the visible area:
+ * it keeps clear of the status bar, the navigation bar and the keyboard, and only its [text] scrolls when space runs
+ * short, so icon, title and actions stay in view (e.g. at a large font scale with the keyboard open).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun KontorDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    iconContentColor: Color = AlertDialogDefaults.iconContentColor,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+) {
+    Dialog(onDismissRequest, edgeToEdgeDialogProperties()) {
+        // The window fills the screen, so a tap beside the dialog lands here and dismisses it, as on a platform dialog.
+        Box(
+            Modifier.fillMaxSize()
+                .pointerInput(onDismissRequest) { detectTapGestures { onDismissRequest() } }
+                .safeDrawingPadding()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                // Taps on the dialog itself must not reach the dismissing box behind it.
+                Modifier.widthIn(min = 280.dp, max = 560.dp).pointerInput(Unit) { detectTapGestures { } },
+                shape = AlertDialogDefaults.shape,
+                color = AlertDialogDefaults.containerColor,
+                tonalElevation = AlertDialogDefaults.TonalElevation,
+            ) {
+                Column(Modifier.padding(24.dp)) {
+                    icon?.let {
+                        CompositionLocalProvider(LocalContentColor provides iconContentColor) {
+                            Box(Modifier.padding(bottom = 16.dp).align(Alignment.CenterHorizontally)) { it() }
+                        }
+                    }
+                    title?.let {
+                        CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
+                            ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                                Box(Modifier.padding(bottom = 16.dp).align(if (icon == null) Alignment.Start else Alignment.CenterHorizontally)) { it() }
+                            }
+                        }
+                    }
+                    text?.let {
+                        CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.textContentColor) {
+                            ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                                // Takes what is left, so a long form scrolls instead of pushing title or actions out.
+                                Box(Modifier.weight(1f, fill = false).padding(bottom = 24.dp).align(Alignment.Start)) { it() }
+                            }
+                        }
+                    }
+                    ProvideTextStyle(MaterialTheme.typography.labelLarge) {
+                        FlowRow(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            dismissButton?.invoke()
+                            confirmButton()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

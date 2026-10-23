@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -207,7 +206,7 @@ fun PruefenScreen(api: KontorApi) {
     }
 
     changing?.let { tx ->
-        AlertDialog(
+        KontorDialog(
             onDismissRequest = { changing = null },
             icon = { NameAvatar(tx.merchant, size = 56.dp) },
             title = { DialogTitle("Kategorie für ${tx.merchant}") },
@@ -235,7 +234,7 @@ fun PruefenScreen(api: KontorApi) {
         )
     }
     dismissing?.let { email ->
-        AlertDialog(
+        KontorDialog(
             onDismissRequest = { dismissing = null },
             icon = { Icon(KontorIcons.Delete, contentDescription = null) },
             // For good: the email never comes back, so this reads as destructive like a delete.
@@ -353,7 +352,7 @@ private fun ResolveDialog(
         }
     }
 
-    AlertDialog(
+    KontorDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Mail, contentDescription = null) },
         title = { DialogTitle("Umsätze erfassen") },

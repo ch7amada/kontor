@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -260,7 +259,7 @@ private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (L
         scope.launch { error = writeError(SAVE_FAILED) { onSave(fields.date, fields.merchant, note.trim().ifEmpty { null }) } }
     }
 
-    AlertDialog(
+    KontorDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Add, contentDescription = null) },
         title = { DialogTitle("Umsatz zur Lücke") },

@@ -236,13 +236,15 @@ fun <T> ConnectedChoice(
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
                 modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                // Narrower than the default 24dp, and a label may wrap: "Einnahme" must stay whole at a large font scale.
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 val icon = if (checked) KontorIcons.Check else choice.icon
                 if (icon != null) {
                     Icon(icon, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
                     Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
                 }
-                Text(choice.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(choice.label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
