@@ -100,6 +100,8 @@ fun EinstellungenScreen(api: KontorApi) {
     var categoryDialog by remember { mutableStateOf<CategoryDialogState?>(null) }
     var deletingCategory by remember { mutableStateOf<CategoryDto?>(null) }
     var changingMerchant by remember { mutableStateOf<MerchantCategoryDto?>(null) }
+    var savingMerchant by remember { mutableStateOf(false) }
+    var merchantError by remember { mutableStateOf<String?>(null) }
     var removingMerchant by remember { mutableStateOf<MerchantCategoryDto?>(null) }
 
     suspend fun reload() {
@@ -266,7 +268,7 @@ fun EinstellungenScreen(api: KontorApi) {
     }
     changingMerchant?.let { entry ->
         AlertDialog(
-            onDismissRequest = { changingMerchant = null },
+            onDismissRequest = { changingMerchant = null; merchantError = null },
             title = { Text("Kategorie für ${entry.merchant}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -276,29 +278,31 @@ fun EinstellungenScreen(api: KontorApi) {
                             FilterChip(
                                 selected = category.id == entry.categoryId,
                                 onClick = {
+                                    savingMerchant = true
                                     scope.launch {
-                                        // The reload below shows what was saved.
-                                        writeError(SAVE_FAILED) { layer.call { api.changeMerchantCategory(entry.merchant, category.id) } }
+                                        merchantError = writeError(SAVE_FAILED) { layer.call { api.changeMerchantCategory(entry.merchant, category.id) } }
                                         layer.refreshAll()
-                                        changingMerchant = null
+                                        savingMerchant = false
+                                        if (merchantError == null) changingMerchant = null
                                     }
                                 },
-                                enabled = editsEnabled,
+                                enabled = editsEnabled && !savingMerchant,
                                 label = { Text(category.name) },
                             )
                         }
                     }
+                    merchantError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { changingMerchant = null }) { Text("Abbrechen") } },
+            dismissButton = { TextButton(onClick = { changingMerchant = null; merchantError = null }) { Text("Abbrechen") } },
         )
     }
     removingMerchant?.let { entry ->
         AlertDialog(
             onDismissRequest = { removingMerchant = null },
             title = { Text("Händler-Kategorie für „${entry.merchant}“ löschen?") },
-            text = { Text("Neue Umsätze dieses Händlers kommen dann ohne Kategorie an. Bisherige Umsätze behalten ihre Kategorie.") },
+            text = { Text("Neue Umsätze dieses Händlers bekommen sie dann nicht mehr automatisch. Bisherige Umsätze behalten ihre Kategorie.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
