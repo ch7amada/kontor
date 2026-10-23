@@ -1,6 +1,8 @@
 package kontor.app
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -53,10 +55,16 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -353,10 +361,22 @@ private fun Modifier.bleedHorizontally(by: Dp) = layout { measurable, constraint
 /** The pill-shaped search field above the list. */
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit) {
+    // Only a tap (or keyboard navigation) may focus the search: when a dialog or the FAB menu closes, the window hands
+    // focus back to the first focusable it finds, which is this field, and the keyboard would pop up unasked.
+    var tapped by remember { mutableStateOf(false) }
+    val inputModeManager = LocalInputModeManager.current
     TextField(
         query,
         onQuery,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    tapped = true
+                }
+            }
+            .focusProperties { canFocus = tapped || inputModeManager.inputMode == InputMode.Keyboard }
+            .onFocusChanged { if (!it.isFocused) tapped = false },
         placeholder = { Text("Händler oder Notiz suchen") },
         leadingIcon = { Icon(KontorIcons.Search, contentDescription = null) },
         trailingIcon = {

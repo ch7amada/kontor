@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -63,6 +65,10 @@ fun KontorDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
 ) {
+    // Whatever closes the dialog (save, cancel, a tap beside it), the screen behind it gets no focused field back, so
+    // the keyboard does not pop up for it.
+    val screenFocus = LocalFocusManager.current
+    DisposableEffect(screenFocus) { onDispose { screenFocus.clearFocus() } }
     Dialog(onDismissRequest, edgeToEdgeDialogProperties()) {
         // The window fills the screen, so a tap beside the dialog lands here and dismisses it, as on a platform dialog.
         Box(
