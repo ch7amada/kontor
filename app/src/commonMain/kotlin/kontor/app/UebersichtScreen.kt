@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -80,8 +81,9 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
     var overview by remember { mutableStateOf<OverviewDto?>(null) }
     overviewState.valueOrNull?.let { overview = it }
     var filling by remember { mutableStateOf<GapDto?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    KontorScreen(title = Destination.UEBERSICHT.label, offline = overviewState) {
+    KontorScreen(title = Destination.UEBERSICHT.label, offline = overviewState, snackbarHostState = snackbarHostState) {
         if (overview == null) {
             item(key = "state") {
                 if (overviewState is DataState.Unavailable) {
@@ -103,8 +105,9 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
                         onAcknowledge = {
                             scope.launch {
                                 // The reload below shows whether it worked.
-                                writeError("Das hat nicht geklappt. Server erreichbar?") { layer.call { api.acknowledgeGap(gap.id) } }
+                                val failed = writeError("Das hat nicht geklappt. Server erreichbar?") { layer.call { api.acknowledgeGap(gap.id) } }
                                 layer.refreshAll()
+                                if (failed == null) snackbarHostState.showSnackbar("Lücke zur Kenntnis genommen")
                             }
                         },
                         onFill = { filling = gap },

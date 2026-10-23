@@ -26,6 +26,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,6 +79,7 @@ private const val ACTION_FAILED = "Das hat nicht geklappt. Server erreichbar?"
 @Composable
 fun PruefenScreen(api: KontorApi) {
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
     val layer = LocalDataLayer.current
     val editsEnabled = LocalEditsEnabled.current
     val suggestionsResource = rememberResource("api/suggestions", ListSerializer(TransactionDto.serializer()))
@@ -109,8 +111,10 @@ fun PruefenScreen(api: KontorApi) {
 
     fun confirm(tx: TransactionDto, categoryId: Long) {
         scope.launch {
-            actionError = writeError(ACTION_FAILED) { layer.call { api.confirmSuggestion(tx.id, categoryId) } }
+            val failed = writeError(ACTION_FAILED) { layer.call { api.confirmSuggestion(tx.id, categoryId) } }
+            actionError = failed
             layer.refreshAll()
+            if (failed == null) snackbarHostState.showSnackbar("Vorschlag übernommen")
         }
     }
 
@@ -119,7 +123,11 @@ fun PruefenScreen(api: KontorApi) {
     val allDone = !loading && emailsState !is DataState.Unavailable && emails.isEmpty() && vorschlaege.isEmpty() && !suggestionsBusy
 
     // Both sections stale together while offline; one marker is enough.
-    KontorScreen(title = Destination.PRUEFEN.label, offline = if (emailsState is DataState.Stale) emailsState else suggestionsState) {
+    KontorScreen(
+        title = Destination.PRUEFEN.label,
+        offline = if (emailsState is DataState.Stale) emailsState else suggestionsState,
+        snackbarHostState = snackbarHostState,
+    ) {
         actionError?.let { item(key = "error") { ErrorText(it) } }
         when {
             emailsState is DataState.Unavailable && emails.isEmpty() -> item(key = "state") {
