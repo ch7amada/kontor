@@ -337,15 +337,15 @@ private fun ResolveDialog(
     var saving by remember { mutableStateOf(false) }
 
     fun submit() {
-        drafts.forEach { it.invalid = null }
-        val lines = drafts.map { draft ->
-            val fields = when (val check = checkUmsatzForm(draft.date, draft.merchant, draft.amount, draft.originalAmount, draft.originalCurrency)) {
-                is UmsatzFormCheck.Invalid -> {
-                    draft.invalid = check
-                    return
-                }
-                is UmsatzFormCheck.Valid -> check.fields
+        // Every draft is checked, so each one shows all of its problems at once.
+        val checks = drafts.map { draft ->
+            checkUmsatzForm(draft.date, draft.merchant, draft.amount, draft.originalAmount, draft.originalCurrency).also {
+                draft.invalid = it as? UmsatzFormCheck.Invalid
             }
+        }
+        if (checks.any { it is UmsatzFormCheck.Invalid }) return
+        val lines = checks.zip(drafts) { check, draft ->
+            val fields = (check as UmsatzFormCheck.Valid).fields
             ResolveTransactionRequest(fields.date, fields.amountCents!!, draft.direction, fields.merchant, originalAmount = fields.originalAmount)
         }
         error = null

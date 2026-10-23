@@ -79,13 +79,17 @@ fun CancelButton(onClick: () -> Unit) {
     TextButton(onClick = onClick, shapes = ButtonDefaults.shapes()) { Text("Abbrechen") }
 }
 
-/** The message of this check if it is about [field]: that field's error. */
-fun UmsatzFormCheck.Invalid?.on(field: UmsatzFormField): String? = this?.takeIf { it.field == field }?.message
+/** This check's problem with [field], if any: that field's error. */
+fun UmsatzFormCheck.Invalid?.on(field: UmsatzFormField): String? = this?.problems?.firstOrNull { it.field == field }?.message
 
-/** This check, unless the owner just edited the [field] it is about (the two Original Amount fields count as one). */
+/**
+ * This check without the problem of the [field] the owner just edited (the two Original Amount fields count as one),
+ * or null once no problem is left.
+ */
 fun UmsatzFormCheck.Invalid?.without(field: UmsatzFormField): UmsatzFormCheck.Invalid? {
     val original = setOf(UmsatzFormField.ORIGINAL_AMOUNT, UmsatzFormField.ORIGINAL_CURRENCY)
-    return this?.takeUnless { it.field == field || (it.field in original && field in original) }
+    val left = this?.problems.orEmpty().filterNot { it.field == field || (it.field in original && field in original) }
+    return if (left.isEmpty()) null else UmsatzFormCheck.Invalid(left)
 }
 
 /**
