@@ -150,7 +150,7 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
         val dayIndex = days.indexOfFirst { day -> day.transactions.any { it.id == target } }
         if (dayIndex < 0) return@LaunchedEffect
         scrollTo = null
-        // Each day is its sticky header plus its group; the header keeps the day's label in view above the new row.
+        // Each day is its header plus its group; scrolling to the header keeps the day's label in view above the new row.
         listState.animateScrollToItem(itemsBeforeDays + 2 * dayIndex)
     }
 
