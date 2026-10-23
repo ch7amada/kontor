@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import io.ktor.client.plugins.ResponseException
 import kontor.shared.CacheEntry
 import kontor.shared.CacheStore
 import kontor.shared.CacheValue
@@ -23,7 +22,6 @@ import kontor.shared.encodeCacheEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.KSerializer
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
 
@@ -69,8 +67,7 @@ class DataLayer(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Throwable) {
-        // An HTTP error status or a body we cannot read still proves the server answered.
-        report(reachable = e is ResponseException || e is SerializationException)
+        report(reachable = answeredByServer(e))
         throw e
     }
 

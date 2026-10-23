@@ -36,6 +36,7 @@ import kontor.shared.TransactionDto
 import kontor.shared.UpdateTransactionRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.datetime.YearMonth
+import kotlinx.serialization.SerializationException
 
 /** Thin client of the Kontor server API. */
 class KontorApi(baseUrl: String) {
@@ -186,9 +187,13 @@ class KontorApi(baseUrl: String) {
 suspend fun serverMessage(e: Throwable): String? =
     (e as? ResponseException)?.let { runCatching { it.response.body<ApiError>().message }.getOrNull() }
 
+/** Whether a failed request still proves the server answered: an HTTP error status, or a body we cannot read. */
+fun answeredByServer(e: Throwable): Boolean = e is ResponseException || e is SerializationException
+
 /**
  * Runs a write the owner started (save, delete, confirm, ...) and returns null on success, else the message to show:
- * the server's own message, or [fallback] when there is none. Every write path catches through here. It catches
+ * the server's own message, [SERVER_UNREACHABLE] when it never answered, or [fallback] when it answered without one.
+ * Every write path catches through here (and through [DataLayer.call], which takes the app offline at the same moment). It catches
  * Throwable, not Exception: Ktor on wasm reports a failed fetch as a plain kotlin.Error (the [KontorApi] interceptor
  * converts the ones it sees; this is the backstop), and an Error escaping into a composition kills the whole UI.
  * Cancellation is rethrown.
@@ -199,8 +204,11 @@ suspend fun writeError(fallback: String, block: suspend () -> Unit): String? = t
 } catch (e: CancellationException) {
     throw e
 } catch (e: Throwable) {
-    serverMessage(e) ?: fallback
+    serverMessage(e) ?: if (answeredByServer(e)) fallback else SERVER_UNREACHABLE
 }
+
+/** What [writeError] shows when the server never answered (offline, timeout, refused). */
+const val SERVER_UNREACHABLE = "Keine Verbindung zum Server. Bitte später erneut versuchen."
 
 /** The fallback of [writeError] for a failed save. */
 const val SAVE_FAILED = "Speichern fehlgeschlagen. Server erreichbar?"
