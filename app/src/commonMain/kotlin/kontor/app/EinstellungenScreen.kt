@@ -301,7 +301,7 @@ fun EinstellungenScreen(api: KontorApi, serverUrl: String, onChangeServer: (() -
                         },
                         enabled = editsEnabled && !savingMerchant,
                     )
-                    merchantError?.let { ErrorText(it) }
+                    DialogStatus(merchantError)
                 }
             },
             confirmButton = {},
@@ -446,7 +446,12 @@ private fun ConfirmDeleteDialog(title: String, text: String, onDismiss: () -> Un
         icon = { Icon(KontorIcons.Delete, contentDescription = null) },
         iconContentColor = MaterialTheme.colorScheme.error,
         title = { DialogTitle(title) },
-        text = { Text(text) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(text)
+                DialogStatus(null)
+            }
+        },
         confirmButton = {
             ConfirmButton("Löschen", destructive = true, enabled = LocalEditsEnabled.current, onClick = {
                 scope.launch {
@@ -502,7 +507,7 @@ private fun CategoryNameDialog(
                     name, { name = it; nameError = null }, "Name", error = nameError,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 )
-                error?.let { ErrorText(it) }
+                DialogStatus(error)
             }
         },
         confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = LocalEditsEnabled.current) },
@@ -582,7 +587,7 @@ private fun ImportRuleDialog(
                     startDate, { startDate = it; dateError = null }, Modifier.focusRequester(dateFocus), label = "Abrufen ab", error = dateError,
                     imeAction = ImeAction.Done,
                 )
-                error?.let { ErrorText(it) }
+                DialogStatus(error)
             }
         },
         confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = LocalEditsEnabled.current) },

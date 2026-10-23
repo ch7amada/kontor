@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -54,8 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
@@ -164,15 +165,24 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                 FloatingActionButtonMenu(
                     expanded = menuExpanded,
                     button = {
+                        // Offline: the M3 disabled tint (onSurface 12 % on the surface, made opaque so the list does not
+                        // show through) with a 38 % icon; the button has no enabled parameter of its own.
+                        val colors = MaterialTheme.colorScheme
+                        val disabledContainer = colors.onSurface.copy(alpha = 0.12f).compositeOver(colors.surface)
+                        val enabledContainer = ToggleFloatingActionButtonDefaults.containerColor()
                         ToggleFloatingActionButton(
                             checked = menuExpanded,
                             onCheckedChange = { if (editsEnabled) menuExpanded = it },
-                            modifier = if (editsEnabled) Modifier else Modifier.alpha(0.38f).semantics { disabled() },
+                            modifier = if (editsEnabled) Modifier else Modifier.semantics { disabled() },
+                            containerColor = if (editsEnabled) enabledContainer else { _ -> disabledContainer },
                         ) {
                             Icon(
                                 if (checkedProgress > 0.5f) KontorIcons.Close else KontorIcons.Add,
                                 contentDescription = "Neuer Umsatz",
-                                modifier = Modifier.animateIcon({ checkedProgress }),
+                                modifier = Modifier.animateIcon(
+                                    { checkedProgress },
+                                    color = if (editsEnabled) ToggleFloatingActionButtonDefaults.iconColor() else { _ -> colors.onSurface.copy(alpha = 0.38f) },
+                                ),
                             )
                         }
                     },
@@ -570,7 +580,7 @@ private fun UmsatzDialog(
                 }
                 CategoryChips(categories, categoryId, { categoryId = it }, enabled = editsEnabled, allowNone = true)
                 NoteField(note, { note = it }, Modifier.focusRequester(noteFocus), enabled = editsEnabled)
-                error?.let { ErrorText(it) }
+                DialogStatus(error)
                 OutlinedButton(
                     onClick = { confirmDelete = true },
                     enabled = editsEnabled,
@@ -594,10 +604,13 @@ private fun UmsatzDialog(
             iconContentColor = MaterialTheme.colorScheme.error,
             title = { DialogTitle("Umsatz löschen?") },
             text = {
-                Text(
-                    if (imported) "„${tx.merchant}“ wird dauerhaft gelöscht und kommt auch bei späteren Abrufen nicht zurück."
-                    else "„${tx.merchant}“ wird dauerhaft gelöscht.",
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        if (imported) "„${tx.merchant}“ wird dauerhaft gelöscht und kommt auch bei späteren Abrufen nicht zurück."
+                        else "„${tx.merchant}“ wird dauerhaft gelöscht.",
+                    )
+                    DialogStatus(null)
+                }
             },
             confirmButton = {
                 ConfirmButton("Löschen", destructive = true, enabled = editsEnabled, onClick = {
@@ -706,7 +719,7 @@ private fun NewUmsatzDialog(
                     invalid = invalid,
                 )
                 NoteField(note, { note = it })
-                error?.let { ErrorText(it) }
+                DialogStatus(error)
             }
         },
         confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = LocalEditsEnabled.current) },

@@ -214,6 +214,7 @@ fun PruefenScreen(api: KontorApi) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Gilt für alle Umsätze dieses Händlers, auch künftige.")
                     CategoryChips(categories, tx.categoryId, { id -> id?.let { changing = null; confirm(tx, it) } }, enabled = editsEnabled)
+                    DialogStatus(null)
                 }
             },
             confirmButton = {},
@@ -240,7 +241,12 @@ fun PruefenScreen(api: KontorApi) {
             // For good: the email never comes back, so this reads as destructive like a delete.
             iconContentColor = MaterialTheme.colorScheme.error,
             title = { DialogTitle("Kein Umsatz?") },
-            text = { Text("Die E-Mail wird nicht mehr angezeigt und nie wieder importiert.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Die E-Mail wird nicht mehr angezeigt und nie wieder importiert.")
+                    DialogStatus(null)
+                }
+            },
             confirmButton = {
                 ConfirmButton("Kein Umsatz", destructive = true, enabled = editsEnabled, onClick = {
                     dismissing = null
@@ -396,7 +402,7 @@ private fun ResolveDialog(
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Weiteren Umsatz hinzufügen")
                 }
-                error?.let { ErrorText(it) }
+                DialogStatus(error)
             }
         },
         confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = !saving && LocalEditsEnabled.current) },

@@ -271,7 +271,7 @@ private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (L
                 )
                 DateField(date, { date = it; invalid = invalid.without(UmsatzFormField.DATE) }, error = invalid.on(UmsatzFormField.DATE))
                 NoteField(note, { note = it })
-                error?.let { ErrorText(it) }
+                DialogStatus(error)
             }
         },
         confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = LocalEditsEnabled.current) },
