@@ -25,6 +25,8 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.jdbc.upsert
+import java.text.Collator
+import java.util.Locale
 
 /**
  * The Category a new Transaction of [merchant] starts with: its Merchant Category, or null (uncategorized).
@@ -107,7 +109,7 @@ fun Route.merchantCategoryRoutes(db: Database) {
         call.respond(
             transaction(db) {
                 MerchantCategories.selectAll().map { MerchantCategoryDto(it[MerchantCategories.merchant], it[MerchantCategories.categoryId]) }
-                    .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.merchant })
+                    .sortedWith(compareBy(germanOrder()) { it.merchant })
             },
         )
     }
@@ -135,5 +137,8 @@ fun Route.merchantCategoryRoutes(db: Database) {
         else call.respond(HttpStatusCode.NoContent)
     }
 }
+
+/** German alphabetical order: umlauts sort with their base letter (Bäckerei before BVG), case is ignored. Not thread-safe. */
+private fun germanOrder(): Collator = Collator.getInstance(Locale.GERMAN).apply { strength = Collator.SECONDARY }
 
 private fun ResultRow.toCategoryDto() = CategoryDto(this[Categories.id], this[Categories.name])

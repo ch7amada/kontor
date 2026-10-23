@@ -322,6 +322,18 @@ class CategoriesApiTest {
     }
 
     @Test
+    fun theListIsInGermanAlphabeticalOrder() = kontorTest {
+        val food = category("Lebensmittel")
+        listOf("dm-drogerie markt", "BVG", "DB Fernverkehr", "Bäckerei Schmidt", "apotheke am Markt").forEach { update(manual(it).id, food.id) }
+
+        // Umlauts sort with their base letter, and case does not matter.
+        assertEquals(
+            listOf("apotheke am Markt", "Bäckerei Schmidt", "BVG", "DB Fernverkehr", "dm-drogerie markt"),
+            merchantCategories().map { it.merchant },
+        )
+    }
+
+    @Test
     fun changingAnEntryAppliesToNewImports() = kontorTest {
         rule()
         pullEmail("netto-single", 1)
