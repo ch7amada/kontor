@@ -300,6 +300,27 @@ fun LoadingBlock(modifier: Modifier = Modifier) {
     }
 }
 
+/** A fixed amount at the top of a dialog (e.g. the missing sum of a Lücke), with what it belongs to above it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun AmountHeadline(amount: String, caption: String) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Column(Modifier.padding(16.dp)) {
+            Text(caption, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(amount, style = MaterialTheme.typography.headlineMediumEmphasized)
+        }
+    }
+}
+
+/** A validation or save error inside a dialog or card. */
+@Composable
+fun ErrorText(message: String, modifier: Modifier = Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(KontorIcons.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+    }
+}
+
 /** "Offline – Stand: 14:32" as a pill above stale data; draws nothing otherwise. */
 @Composable
 fun OfflineMarker(state: DataState<*>, modifier: Modifier = Modifier) {

@@ -2,43 +2,44 @@ package kontor.app
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,33 +47,34 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
 import kontor.shared.AccountKind
 import kontor.shared.CategoryDto
 import kontor.shared.CreateTransactionRequest
+import kontor.shared.DATE_HINT
 import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.Direction
 import kontor.shared.Origin
 import kontor.shared.TransactionDto
-import kontor.shared.UpdateTransactionRequest
-import kontor.shared.DATE_HINT
 import kontor.shared.UmsatzFormCheck
+import kontor.shared.UpdateTransactionRequest
 import kontor.shared.checkUmsatzForm
 import kontor.shared.formatDayLabel
 import kontor.shared.formatEuro
-import kontor.shared.formatOriginalAmount
 import kontor.shared.formatGermanDate
 import kontor.shared.formatMonthLabel
-import kontor.shared.monthKey
+import kontor.shared.formatOriginalAmount
 import kontor.shared.groupByDay
+import kontor.shared.monthKey
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -81,7 +83,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlin.math.abs
 import kotlin.time.Clock
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
@@ -110,6 +112,8 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     val transactions = transactionsState.valueOrNull.orEmpty()
     val categoriesResource = rememberResource("api/categories", ListSerializer(CategoryDto.serializer()))
     val categories = categoriesResource.state.valueOrNull.orEmpty()
+    val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
+    val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
     var editing by remember { mutableStateOf<TransactionDto?>(null) }
     var adding by remember { mutableStateOf<Direction?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
@@ -124,12 +128,11 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val days = remember(transactions) { groupByDay(transactions) }
     val bargeld = accounts.firstOrNull { it.kind == AccountKind.CASH }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentWindowInsets = WindowInsets(0),
-        topBar = { LargeFlexibleTopAppBar(title = { Text(Destination.UMSAETZE.label) }, scrollBehavior = scrollBehavior) },
+    KontorScreen(
+        title = Destination.UMSAETZE.label,
+        // Keeps the last Umsatz clear of the FAB.
+        bottomPadding = 112.dp,
         floatingActionButton = {
             if (bargeld != null) {
                 FloatingActionButtonMenu(
@@ -146,122 +149,103 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                 ) {
                     FloatingActionButtonMenuItem(
                         onClick = { menuExpanded = false; adding = Direction.OUT },
-                        icon = { Icon(KontorIcons.Remove, contentDescription = null) },
+                        icon = { Icon(KontorIcons.TrendingDown, contentDescription = null) },
                         text = { Text("Ausgabe") },
                     )
                     FloatingActionButtonMenuItem(
                         onClick = { menuExpanded = false; adding = Direction.IN },
-                        icon = { Icon(KontorIcons.Add, contentDescription = null) },
+                        icon = { Icon(KontorIcons.TrendingUp, contentDescription = null) },
                         text = { Text("Einnahme") },
                     )
                 }
             }
         },
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize()) {
-            OfflineMarker(transactionsState)
-            if (transactionsState is DataState.Unavailable) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { scope.launch { transactionsResource.refresh(); accountsResource.refresh() } }) { Text("Erneut versuchen") }
-                        if (onChangeServer != null) TextButton(onClick = onChangeServer) { Text("Server-Adresse ändern") }
+    ) {
+        item(key = "search") { SearchField(query, onQuery = { query = it }) }
+        item(key = "filters") {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterDropdown(
+                    label = "Kategorie",
+                    allLabel = "Alle Kategorien",
+                    options = categories.map { it.id to it.name },
+                    selected = categoryFilter,
+                    onSelect = { categoryFilter = it },
+                )
+                FilterDropdown(
+                    label = "Monat",
+                    allLabel = "Alle Monate",
+                    options = knownMonths.sortedDescending().map { it to formatMonthLabel(it) },
+                    selected = monthFilter,
+                    onSelect = { monthFilter = it },
+                )
+                FilterDropdown(
+                    label = "Konto",
+                    allLabel = "Alle Konten",
+                    options = accounts.map { it.id to it.name },
+                    selected = accountFilter,
+                    onSelect = { accountFilter = it },
+                )
+                if (filtered) {
+                    TextButton(onClick = { query = ""; monthFilter = null; categoryFilter = null; accountFilter = null }) {
+                        Text("Zurücksetzen")
                     }
                 }
-            } else if (transactionsState is DataState.Loading) {
-                Text("Lädt …", Modifier.padding(16.dp))
             }
-            // Bottom padding keeps the last Umsatz clear of the FAB.
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
-                item(key = "filters") {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            query,
-                            { query = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Suchen (Händler, Notiz)") },
-                            singleLine = true,
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterDropdown(
-                                label = "Kategorie",
-                                allLabel = "Alle Kategorien",
-                                options = categories.map { it.id to it.name },
-                                selected = categoryFilter,
-                                onSelect = { categoryFilter = it },
-                            )
-                            FilterDropdown(
-                                label = "Monat",
-                                allLabel = "Alle Monate",
-                                options = knownMonths.sortedDescending().map { it to formatMonthLabel(it) },
-                                selected = monthFilter,
-                                onSelect = { monthFilter = it },
-                            )
-                            FilterDropdown(
-                                label = "Konto",
-                                allLabel = "Alle Konten",
-                                options = accounts.map { it.id to it.name },
-                                selected = accountFilter,
-                                onSelect = { accountFilter = it },
-                            )
-                            if (filtered) {
-                                TextButton(onClick = { query = ""; monthFilter = null; categoryFilter = null; accountFilter = null }) {
-                                    Text("Zurücksetzen")
-                                }
+        }
+        if (transactionsState is DataState.Stale) item(key = "offline") { OfflineMarker(transactionsState) }
+        when {
+            transactionsState is DataState.Unavailable -> item(key = "state") {
+                UnavailableBlock(
+                    onRetry = { scope.launch { transactionsResource.refresh(); accountsResource.refresh() } },
+                    onChangeServer = onChangeServer,
+                )
+            }
+            transactionsState is DataState.Loading && transactions.isEmpty() -> item(key = "state") { LoadingBlock() }
+            transactions.isEmpty() -> item(key = "state") {
+                if (filtered) {
+                    StatusBlock(
+                        icon = KontorIcons.Search,
+                        title = "Nichts gefunden",
+                        text = "Keine Umsätze für diese Auswahl.",
+                        shape = MaterialShapes.Clover4Leaf,
+                    )
+                } else {
+                    StatusBlock(
+                        icon = KontorIcons.Inbox,
+                        title = "Noch keine Umsätze",
+                        text = "Sie erscheinen nach dem ersten Abruf des Postfachs.",
+                    )
+                }
+            }
+        }
+        days.forEach { day ->
+            stickyHeader(key = "day-${day.date}") {
+                DayHeader(formatDayLabel(day.date, today), day.transactions.sumOf { it.amountCents })
+            }
+            item(key = "group-${day.date}") {
+                SegmentedGroup(day.transactions, Modifier.animateItem()) { tx, shapes ->
+                    SegmentedListItem(
+                        onClick = { editing = tx },
+                        shapes = shapes,
+                        leadingContent = { NameAvatar(tx.merchant) },
+                        supportingContent = {
+                            val details = listOfNotNull(
+                                accountNames[tx.accountId],
+                                tx.originalAmount?.let { "Original ${formatOriginalAmount(it)}" },
+                                tx.note,
+                            ).joinToString(" · ")
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (details.isNotEmpty()) Text(details, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                CategoryTag(tx.categoryId?.let { categoryNames[it] }, suggested = tx.suggested)
                             }
-                        }
-                    }
-                }
-                if (transactions.isEmpty() && transactionsState !is DataState.Loading && transactionsState !is DataState.Unavailable) {
-                    item(key = "empty") {
-                        Text(
-                            if (filtered) "Keine Umsätze für diese Auswahl." else "Noch keine Umsätze.",
-                            Modifier.padding(16.dp),
-                        )
-                    }
-                }
-                days.forEach { day ->
-                    stickyHeader(key = "day-${day.date}") {
-                        Text(
-                            formatDayLabel(day.date, today),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
-                    items(day.transactions, key = { it.id }) { tx ->
-                        ListItem(
-                            modifier = Modifier.clickable { editing = tx },
-                            headlineContent = { Text(tx.merchant) },
-                            supportingContent = {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        listOfNotNull(
-                                            accounts.firstOrNull { it.id == tx.accountId }?.name,
-                                            tx.originalAmount?.let { "Original ${formatOriginalAmount(it)}" },
-                                            tx.note,
-                                        ).joinToString(" · "),
-                                    )
-                                    AssistChip(
-                                        onClick = { editing = tx },
-                                        label = {
-                                            val name = categories.firstOrNull { it.id == tx.categoryId }?.name ?: "Ohne Kategorie"
-                                            Text(if (tx.suggested) "$name · Vorschlag" else name)
-                                        },
-                                    )
-                                }
-                            },
-                            trailingContent = {
-                                Text(
-                                    formatEuro(tx.amountCents),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (tx.direction == Direction.OUT) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        )
+                        },
+                        trailingContent = { AmountText(tx.amountCents, tx.direction) },
+                    ) {
+                        Text(tx.merchant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -302,6 +286,81 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     }
 }
 
+/** The pill-shaped search field above the list. */
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit) {
+    TextField(
+        query,
+        onQuery,
+        modifier = Modifier.fillMaxWidth(),
+        placeholder = { Text("Händler oder Notiz suchen") },
+        leadingIcon = { Icon(KontorIcons.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(KontorIcons.Close, contentDescription = "Suche leeren") }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
+/** The sticky label of one day ("Heute", "Montag, 12. Oktober") with the day's net sum. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DayHeader(label: String, netCents: Long) {
+    Row(
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary)
+        Text(signedEuro(netCents), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** An amount with an explicit "+" on income, which also gets the primary color. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun AmountText(amountCents: Long, direction: Direction) {
+    Text(
+        signedEuro(amountCents),
+        style = MaterialTheme.typography.titleMediumEmphasized,
+        color = if (direction == Direction.IN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+    )
+}
+
+private fun signedEuro(cents: Long) = if (cents > 0) "+" + formatEuro(cents) else formatEuro(cents)
+
+/** The Kategorie of an Umsatz as a small pill; a Vorschlag is tertiary with a sparkle. */
+@Composable
+internal fun CategoryTag(name: String?, suggested: Boolean) {
+    val colors = MaterialTheme.colorScheme
+    val (container, content) = when {
+        suggested -> colors.tertiaryContainer to colors.onTertiaryContainer
+        name != null -> colors.secondaryContainer to colors.onSecondaryContainer
+        else -> colors.surfaceContainerHighest to colors.onSurfaceVariant
+    }
+    Surface(shape = CircleShape, color = container, contentColor = content) {
+        Row(
+            Modifier.padding(start = 8.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(if (suggested) KontorIcons.AutoAwesome else KontorIcons.Label, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(
+                (name ?: "Ohne Kategorie") + if (suggested) " · Vorschlag" else "",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /** A filter chip that opens a menu of [options]; "alle" ([allLabel]) clears it. */
 @Composable
 private fun <T> FilterDropdown(label: String, allLabel: String, options: List<Pair<T, String>>, selected: T?, onSelect: (T?) -> Unit) {
@@ -311,22 +370,66 @@ private fun <T> FilterDropdown(label: String, allLabel: String, options: List<Pa
             selected = selected != null,
             onClick = { open = true },
             label = { Text(options.firstOrNull { it.first == selected }?.second ?: label) },
+            leadingIcon = if (selected != null) {
+                { Icon(KontorIcons.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            } else {
+                null
+            },
             trailingIcon = { Icon(KontorIcons.ArrowDropDown, contentDescription = null) },
+            shape = CircleShape,
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = MaterialTheme.shapes.large) {
             DropdownMenuItem(text = { Text(allLabel) }, onClick = { onSelect(null); open = false })
             options.forEach { (value, text) ->
-                DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(value); open = false })
+                DropdownMenuItem(
+                    text = { Text(text) },
+                    onClick = { onSelect(value); open = false },
+                    trailingIcon = if (value == selected) {
+                        { Icon(KontorIcons.Check, contentDescription = null) }
+                    } else {
+                        null
+                    },
+                )
             }
         }
     }
+}
+
+/** Ausgabe or Einnahme, as a connected button group. */
+@Composable
+internal fun DirectionChoice(direction: Direction, onSelect: (Direction) -> Unit, enabled: Boolean = true) {
+    ConnectedChoice(
+        listOf(Choice(Direction.OUT, "Ausgabe", KontorIcons.TrendingDown), Choice(Direction.IN, "Einnahme", KontorIcons.TrendingUp)),
+        selected = direction,
+        onSelect = onSelect,
+        enabled = enabled,
+    )
+}
+
+/** Which Konto, as a connected button group (there are only a few). */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun AccountChoice(accounts: List<AccountDto>, accountId: Long, onSelect: (Long) -> Unit, enabled: Boolean = true) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Konto", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ConnectedChoice(accounts.map { Choice(it.id, it.name) }, selected = accountId, onSelect = onSelect, enabled = enabled)
+    }
+}
+
+/** The Betrag field: German notation, with the euro sign as suffix. */
+@Composable
+internal fun AmountField(amount: String, onAmount: (String) -> Unit, enabled: Boolean = true) {
+    OutlinedTextField(
+        amount, onAmount, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
+        label = { Text("Betrag") }, suffix = { Text("€") }, textStyle = MaterialTheme.typography.titleLarge,
+    )
 }
 
 /**
  * One Umsatz: Kategorie and Notiz can always be changed. Betrag, Datum, Händler and Konto only on a manual one; on an
  * imported one they are shown disabled, as the server rejects changing them. Delete asks for confirmation first.
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun UmsatzDialog(
     tx: TransactionDto,
@@ -371,43 +474,50 @@ private fun UmsatzDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (imported) "Umsatz" else "Umsatz bearbeiten") },
+        icon = { NameAvatar(tx.merchant, size = 56.dp) },
+        title = { Text(if (imported) tx.merchant else "Umsatz bearbeiten", maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (imported) {
+                    AmountHeadline(
+                        signedEuro(tx.amountCents),
+                        listOfNotNull(formatGermanDate(tx.date), accounts.firstOrNull { it.id == tx.accountId }?.name).joinToString(" · "),
+                    )
                     Text(
-                        "Importierter Umsatz: Betrag, Datum, Händler und Konto stammen aus der Bank-E-Mail und sind gesperrt. Kategorie und Notiz lassen sich ändern.",
+                        "Betrag, Datum, Händler und Konto stammen aus der Bank-E-Mail und sind gesperrt. Kategorie und Notiz lassen sich ändern.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                } else {
+                    DirectionChoice(direction, { direction = it }, enabled = editsEnabled)
+                    AmountField(amount, { amount = it }, enabled = editsEnabled)
+                    OutlinedTextField(
+                        merchant, { merchant = it }, Modifier.fillMaxWidth(), enabled = editsEnabled, label = { Text("Händler") }, singleLine = true,
+                    )
+                    OutlinedTextField(
+                        date, { date = it }, Modifier.fillMaxWidth(), enabled = editsEnabled, label = { Text("Datum") },
+                        supportingText = { Text(DATE_HINT) }, singleLine = true,
+                    )
+                    // Kept for reference only; imported Umsätze have none (the bank email reports EUR).
+                    OriginalAmountFields(originalAmount, { originalAmount = it }, originalCurrency, { originalCurrency = it }, enabled = editsEnabled)
+                    AccountChoice(accounts, accountId, { accountId = it }, enabled = editsEnabled)
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = direction == Direction.OUT, onClick = { direction = Direction.OUT }, enabled = !imported && editsEnabled, label = { Text("Ausgabe") })
-                    FilterChip(selected = direction == Direction.IN, onClick = { direction = Direction.IN }, enabled = !imported && editsEnabled, label = { Text("Einnahme") })
+                Text("Kategorie", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (tx.suggested) {
+                    Text("Vorschlag: Speichern bestätigt die Kategorie für diesen Händler.", style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedTextField(amount, { amount = it }, enabled = !imported && editsEnabled, label = { Text("Betrag (EUR)") }, singleLine = true)
-                OutlinedTextField(merchant, { merchant = it }, enabled = !imported && editsEnabled, label = { Text("Händler") }, singleLine = true)
-                OutlinedTextField(date, { date = it }, enabled = !imported && editsEnabled, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
-                // Kept for reference only; imported Umsätze have none (the bank email reports EUR).
-                if (!imported) OriginalAmountFields(originalAmount, { originalAmount = it }, originalCurrency, { originalCurrency = it }, enabled = editsEnabled)
-                Text("Konto", style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    accounts.forEach { account ->
-                        FilterChip(selected = accountId == account.id, onClick = { accountId = account.id }, enabled = !imported && editsEnabled, label = { Text(account.name) })
-                    }
-                }
-                Text("Kategorie", style = MaterialTheme.typography.titleSmall)
-                if (tx.suggested) Text("Vorschlag: Speichern bestätigt die Kategorie für diesen Händler.", style = MaterialTheme.typography.bodySmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = categoryId == null, onClick = { categoryId = null }, enabled = editsEnabled, label = { Text("Ohne Kategorie") })
-                    categories.forEach { category ->
-                        FilterChip(selected = categoryId == category.id, onClick = { categoryId = category.id }, enabled = editsEnabled, label = { Text(category.name) })
-                    }
-                }
-                OutlinedTextField(note, { note = it }, label = { Text("Notiz") }, enabled = editsEnabled)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                TextButton(onClick = { confirmDelete = true }, enabled = editsEnabled) {
-                    Text("Umsatz löschen", color = MaterialTheme.colorScheme.error)
+                CategoryChips(categories, categoryId, { categoryId = it }, enabled = editsEnabled, allowNone = true)
+                OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notiz") }, enabled = editsEnabled)
+                error?.let { ErrorText(it) }
+                OutlinedButton(
+                    onClick = { confirmDelete = true },
+                    enabled = editsEnabled,
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Icon(KontorIcons.Delete, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Umsatz löschen")
                 }
             }
         },
@@ -418,6 +528,7 @@ private fun UmsatzDialog(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
+            icon = { Icon(KontorIcons.Delete, contentDescription = null) },
             title = { Text("Umsatz löschen?") },
             text = {
                 Text(
@@ -440,6 +551,39 @@ private fun UmsatzDialog(
     }
 }
 
+/** Single-select Kategorie chips; [allowNone] adds "Ohne Kategorie" (null). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CategoryChips(
+    categories: List<CategoryDto>,
+    selected: Long?,
+    onSelect: (Long?) -> Unit,
+    enabled: Boolean = true,
+    allowNone: Boolean = false,
+) {
+    @Composable
+    fun chip(id: Long?, name: String) {
+        val isSelected = selected == id
+        FilterChip(
+            selected = isSelected,
+            onClick = { onSelect(id) },
+            enabled = enabled,
+            label = { Text(name) },
+            leadingIcon = if (isSelected) {
+                { Icon(KontorIcons.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+            } else {
+                null
+            },
+            shape = CircleShape,
+        )
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (allowNone) chip(null, "Ohne Kategorie")
+        categories.forEach { chip(it.id, it.name) }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun NewUmsatzDialog(
     account: AccountDto,
@@ -471,20 +615,28 @@ private fun NewUmsatzDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = {
+            ShapeIcon(
+                MaterialShapes.Cookie9Sided.toShape(),
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer,
+                icon = if (direction == Direction.IN) KontorIcons.TrendingUp else KontorIcons.TrendingDown,
+                size = 56.dp,
+            )
+        },
         title = { Text("Neuer Umsatz") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Konto: ${account.name}")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = direction == Direction.OUT, onClick = { direction = Direction.OUT }, label = { Text("Ausgabe") })
-                    FilterChip(selected = direction == Direction.IN, onClick = { direction = Direction.IN }, label = { Text("Einnahme") })
-                }
-                OutlinedTextField(amount, { amount = it }, label = { Text("Betrag (EUR)") }, singleLine = true)
-                OutlinedTextField(merchant, { merchant = it }, label = { Text("Händler") }, singleLine = true)
-                OutlinedTextField(date, { date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Konto ${account.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DirectionChoice(direction, { direction = it })
+                AmountField(amount, { amount = it })
+                OutlinedTextField(merchant, { merchant = it }, Modifier.fillMaxWidth(), label = { Text("Händler") }, singleLine = true)
+                OutlinedTextField(
+                    date, { date = it }, Modifier.fillMaxWidth(), label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true,
+                )
                 OriginalAmountFields(originalAmount, { originalAmount = it }, originalCurrency, { originalCurrency = it })
-                OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") })
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notiz (optional)") })
+                error?.let { ErrorText(it) }
             }
         },
         confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },

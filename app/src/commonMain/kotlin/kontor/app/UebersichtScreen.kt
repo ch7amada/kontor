@@ -1,49 +1,56 @@
 package kontor.app
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountKind
 import kontor.shared.CreateTransactionRequest
+import kontor.shared.DATE_HINT
+import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.Direction
 import kontor.shared.GapDto
-import kontor.shared.DataState
 import kontor.shared.OverviewDto
 import kontor.shared.StatusDto
-import kontor.shared.DATE_HINT
 import kontor.shared.UmsatzFormCheck
 import kontor.shared.checkUmsatzForm
 import kontor.shared.formatEuro
@@ -56,7 +63,7 @@ import kotlinx.datetime.YearMonth
  * Übersicht: the current Giro Kontostand, the month's spending (total and per Kategorie, switchable by month),
  * the number of emails waiting in Prüfen and every open Lücke.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefen: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
@@ -74,55 +81,38 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
     overviewState.valueOrNull?.let { overview = it }
     var filling by remember { mutableStateOf<GapDto?>(null) }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentWindowInsets = WindowInsets(0),
-        topBar = { LargeFlexibleTopAppBar(title = { Text(Destination.UEBERSICHT.label) }, scrollBehavior = scrollBehavior) },
-    ) { padding ->
-        LazyColumn(
-            Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (overviewState is DataState.Stale) item { OfflineMarker(overviewState) }
-            if (overviewState is DataState.Unavailable && overview == null) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { scope.launch { overviewResource.refresh() } }) { Text("Erneut versuchen") }
-                            if (onChangeServer != null) TextButton(onClick = onChangeServer) { Text("Server-Adresse ändern") }
-                        }
-                    }
+    KontorScreen(title = Destination.UEBERSICHT.label) {
+        if (overviewState is DataState.Stale) item(key = "offline") { OfflineMarker(overviewState) }
+        if (overview == null) {
+            item(key = "state") {
+                if (overviewState is DataState.Unavailable) {
+                    UnavailableBlock(onRetry = { scope.launch { overviewResource.refresh() } }, onChangeServer = onChangeServer)
+                } else {
+                    LoadingBlock()
                 }
             }
-            overview?.let { data ->
-                item { KontostandCard(data) }
-                data.spending?.let { spending ->
-                    // Steps from the month last asked for, so quick taps don't repeat while the server answers.
-                    item { MonthSwitcher(spending.copy(month = requestedMonth ?: spending.month)) { requestedMonth = it } }
-                    item { SpendingTotalCard(spending) }
-                    item { SpendingChartCard(spending) }
-                }
-                reviewCount?.let { count -> item { ReviewCountCard(count, onOpenPruefen) } }
-                if (data.openGaps.isNotEmpty()) {
-                    item {
-                        Text("Lücken", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
-                    }
-                    items(data.openGaps, key = { it.id }) { gap ->
-                        LueckeCard(
-                            gap = gap,
-                            onAcknowledge = {
-                                scope.launch {
-                                    // The reload below shows whether it worked.
-                                    writeError("Das hat nicht geklappt. Server erreichbar?") { layer.call { api.acknowledgeGap(gap.id) } }
-                                    layer.refreshAll()
-                                }
-                            },
-                            onFill = { filling = gap },
-                        )
-                    }
+        }
+        overview?.let { data ->
+            item(key = "balance") { KontostandCard(data) }
+            data.spending?.let { spending ->
+                item(key = "spending") { SpendingCard(spending, requestedMonth ?: spending.month) { requestedMonth = it } }
+            }
+            reviewCount?.let { count -> item(key = "review") { ReviewCountCard(count, onOpenPruefen) } }
+            if (data.openGaps.isNotEmpty()) {
+                item(key = "gaps-header") { SectionHeader("Lücken", data.openGaps.size) }
+                items(data.openGaps, key = { "gap-${it.id}" }) { gap ->
+                    LueckeCard(
+                        gap = gap,
+                        modifier = Modifier.animateItem(),
+                        onAcknowledge = {
+                            scope.launch {
+                                // The reload below shows whether it worked.
+                                writeError("Das hat nicht geklappt. Server erreichbar?") { layer.call { api.acknowledgeGap(gap.id) } }
+                                layer.refreshAll()
+                            }
+                        },
+                        onFill = { filling = gap },
+                    )
                 }
             }
         }
@@ -151,36 +141,77 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
     }
 }
 
+/** The hero of Übersicht: the Giro Kontostand, large, on the primary container with a decorative shape behind it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun KontostandCard(overview: OverviewDto) {
     val giro = overview.balances.firstOrNull { it.kind == AccountKind.GIRO }
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Kontostand Giro", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (giro?.balanceCents != null) {
-                Text(formatEuro(giro.balanceCents!!), style = MaterialTheme.typography.displayMedium)
-                giro.asOf?.let { Text("Stand ${formatGermanDate(it)}", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            } else {
-                Text("Noch kein Kontostand", style = MaterialTheme.typography.headlineSmall)
-                Text("Er erscheint mit dem ersten Abruf.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val colors = MaterialTheme.colorScheme
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
+    ) {
+        Box {
+            // Decoration only: a big, slightly turned cookie bleeding off the top-right corner.
+            Box(
+                Modifier.align(Alignment.TopEnd).offset(x = 56.dp, y = (-48).dp).size(220.dp).rotate(18f)
+                    .clearAndSetSemantics { },
+            ) {
+                ShapeIcon(MaterialShapes.Cookie12Sided.toShape(), colors.primary.copy(alpha = 0.12f), colors.primary, size = 220.dp)
+            }
+            Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ShapeIcon(MaterialShapes.Cookie6Sided.toShape(), colors.primary, colors.onPrimary, icon = KontorIcons.AccountBalance, size = 40.dp)
+                    Text("Kontostand Giro", style = MaterialTheme.typography.titleMediumEmphasized)
+                }
+                Spacer(Modifier.size(4.dp))
+                val balance = giro?.balanceCents
+                if (balance != null) {
+                    AnimatedContent(targetState = balance, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "balance") {
+                        Text(formatEuro(it), style = MaterialTheme.typography.displayLargeEmphasized)
+                    }
+                    giro.asOf?.let { Text("Stand ${formatGermanDate(it)}", style = MaterialTheme.typography.bodyMedium) }
+                } else {
+                    Text("Noch kein Kontostand", style = MaterialTheme.typography.headlineSmallEmphasized)
+                    Text("Er erscheint mit dem ersten Abruf.", style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun LueckeCard(gap: GapDto, onAcknowledge: () -> Unit, onFill: () -> Unit) {
+private fun LueckeCard(gap: GapDto, onAcknowledge: () -> Unit, onFill: () -> Unit, modifier: Modifier = Modifier) {
     val enabled = LocalEditsEnabled.current
+    val colors = MaterialTheme.colorScheme
     Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
+        modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = colors.errorContainer, contentColor = colors.onErrorContainer),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Lücke: ${formatEuro(gap.missingCents)}", style = MaterialTheme.typography.titleLarge)
-            Text("Zwischen ${formatGermanDate(gap.fromDate)} und ${formatGermanDate(gap.toDate)} fehlen Umsätze in dieser Höhe.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onFill, enabled = enabled) { Text("Umsatz hinzufügen") }
-                OutlinedButton(onClick = onAcknowledge, enabled = enabled) { Text("Zur Kenntnis genommen") }
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                ShapeIcon(MaterialShapes.SoftBurst.toShape(), colors.error, colors.onError, icon = KontorIcons.Warning, size = 48.dp)
+                Column(Modifier.weight(1f)) {
+                    Text("Es fehlen ${formatEuro(gap.missingCents)}", style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text("${formatGermanDate(gap.fromDate)} – ${formatGermanDate(gap.toDate)}", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            Text("Zwischen diesen Tagen fehlen Umsätze in dieser Höhe.", style = MaterialTheme.typography.bodyMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = onFill,
+                    enabled = enabled,
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+                ) {
+                    Icon(KontorIcons.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Umsatz hinzufügen")
+                }
+                OutlinedButton(onClick = onAcknowledge, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Zur Kenntnis genommen") }
             }
         }
     }
@@ -206,15 +237,18 @@ private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (L
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { Icon(KontorIcons.Add, contentDescription = null) },
         title = { Text("Umsatz zur Lücke") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Konto: Giro")
-                Text("Betrag: ${formatEuro(gap.missingCents)}", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(merchant, { merchant = it }, label = { Text("Händler") }, singleLine = true)
-                OutlinedTextField(date, { date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
-                OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") })
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AmountHeadline(formatEuro(gap.missingCents), "Konto Giro")
+                OutlinedTextField(merchant, { merchant = it }, label = { Text("Händler") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    date, { date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") }, modifier = Modifier.fillMaxWidth())
+                error?.let { ErrorText(it) }
             }
         },
         confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
