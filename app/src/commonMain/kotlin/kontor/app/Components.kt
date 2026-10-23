@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -35,6 +37,8 @@ import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,7 +73,8 @@ private val ContentMaxWidth = 840.dp
 /**
  * The frame every destination shares: a large flexible top app bar that collapses on scroll, and one centered lazy
  * column whose items are spaced 12dp apart. [header] stays pinned between the bar and the list (e.g. search and
- * filters). [bottomPadding] keeps the last item clear of a floating action button.
+ * filters). [bottomPadding] keeps the last item clear of a floating action button. [listState] lets the screen scroll
+ * the list; [snackbarHostState] shows its confirmations above the FAB.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -79,6 +84,8 @@ fun KontorScreen(
     floatingActionButton: @Composable () -> Unit = {},
     bottomPadding: Dp = 32.dp,
     header: (@Composable () -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState(),
+    snackbarHostState: SnackbarHostState? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -101,6 +108,7 @@ fun KontorScreen(
             }
         },
         floatingActionButton = floatingActionButton,
+        snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             header?.let {
@@ -108,6 +116,7 @@ fun KontorScreen(
             }
             LazyColumn(
                 Modifier.widthIn(max = ContentMaxWidth).fillMaxSize(),
+                state = listState,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content,

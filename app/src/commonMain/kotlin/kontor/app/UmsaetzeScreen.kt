@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -31,8 +32,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,11 +136,28 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val days = remember(transactions) { groupByDay(transactions) }
     val bargeld = accounts.firstOrNull { it.kind == AccountKind.CASH }
+    val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    // A new Umsatz to scroll to once the reloaded list has it; dropped when the filters change (it may not match them).
+    var scrollTo by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(filterQuery) { scrollTo = null }
+    // The list items before the first day header; keep in step with the items emitted below.
+    val itemsBeforeDays = if (transactionsState is DataState.Stale) 1 else 0
+    LaunchedEffect(scrollTo, days) {
+        val target = scrollTo ?: return@LaunchedEffect
+        val dayIndex = days.indexOfFirst { day -> day.transactions.any { it.id == target } }
+        if (dayIndex < 0) return@LaunchedEffect
+        scrollTo = null
+        // Each day is its sticky header plus its group; the header keeps the day's label in view above the new row.
+        listState.animateScrollToItem(itemsBeforeDays + 2 * dayIndex)
+    }
 
     KontorScreen(
         title = Destination.UMSAETZE.label,
         // Keeps the last Umsatz clear of the FAB.
         bottomPadding = 112.dp,
+        listState = listState,
+        snackbarHostState = snackbarHostState,
         floatingActionButton = {
             if (bargeld != null) {
                 FloatingActionButtonMenu(
@@ -288,6 +306,8 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                 layer.call { api.deleteTransaction(tx.id) }
                 layer.refreshAll()
                 editing = null
+                // The screen's scope: the dialog's own ends with the dialog.
+                scope.launch { snackbarHostState.showSnackbar("Umsatz gelöscht") }
             },
         )
     }
@@ -298,9 +318,11 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                 initialDirection = direction,
                 onDismiss = { adding = null },
                 onSave = { request ->
-                    layer.call { api.createTransaction(request) }
+                    val created = layer.call { api.createTransaction(request) }
                     layer.refreshAll()
                     adding = null
+                    scrollTo = created.id
+                    scope.launch { snackbarHostState.showSnackbar("Umsatz gespeichert") }
                 },
             )
         }
