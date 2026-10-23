@@ -197,12 +197,10 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                 }
             }
         },
+        offline = transactionsState,
         header = {
-            // Pinned under the top app bar, so search and filters stay at hand while the list scrolls. The offline marker
-            // is pinned too: as a list item it would land above a list that is already showing (the list keeps its
-            // first visible item in place), so going offline would look like nothing happened.
+            // Pinned under the top app bar, so search and filters stay at hand while the list scrolls.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OfflineMarker(transactionsState)
                 SearchField(query, onQuery = { query = it })
                 // The chips scroll edge to edge; at rest they line up with the 16dp side padding.
                 Row(

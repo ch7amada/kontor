@@ -30,7 +30,8 @@ import kotlin.time.Clock
  *
  *   // read: last successful response is cached per request, and shown as Stale while offline
  *   val txs = rememberResource("api/transactions", ListSerializer(TransactionDto.serializer()), mapOf("month" to "2026-10"))
- *   when (val s = txs.state) { Loading -> ..; Loaded -> s.value; Stale -> s.value + OfflineMarker(s); Unavailable -> .. }
+ *   when (val s = txs.state) { Loading -> ..; Loaded -> s.value; Stale -> s.value; Unavailable -> .. }
+ *   KontorScreen(.., offline = txs.state) { .. }   // pins the "Offline – Stand …" marker while Stale
  *
  *   // write: every create/edit/delete button is enabled only while LocalEditsEnabled.current is true,
  *   // and goes through DataLayer.call so a failure takes the app offline; then refreshAll() reloads the screens.

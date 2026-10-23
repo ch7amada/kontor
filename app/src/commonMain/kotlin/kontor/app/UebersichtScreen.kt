@@ -81,8 +81,7 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
     overviewState.valueOrNull?.let { overview = it }
     var filling by remember { mutableStateOf<GapDto?>(null) }
 
-    KontorScreen(title = Destination.UEBERSICHT.label) {
-        if (overviewState is DataState.Stale) item(key = "offline") { OfflineMarker(overviewState) }
+    KontorScreen(title = Destination.UEBERSICHT.label, offline = overviewState) {
         if (overview == null) {
             item(key = "state") {
                 if (overviewState is DataState.Unavailable) {

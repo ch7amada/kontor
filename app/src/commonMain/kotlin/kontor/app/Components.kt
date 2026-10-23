@@ -74,7 +74,9 @@ private val ContentMaxWidth = 840.dp
 /**
  * The frame every destination shares: a large flexible top app bar that collapses on scroll, and one centered lazy
  * column whose items are spaced 12dp apart. [header] stays pinned between the bar and the list (e.g. search and
- * filters). [bottomPadding] keeps the last item clear of a floating action button. [listState] lets the screen scroll
+ * filters). [offline] is the state the screen shows; while it is stale, its offline marker is pinned above the header.
+ * (As a list item the marker would land above a list that is already showing, since the list keeps its first visible
+ * item in place, so going offline would look like nothing happened.) [bottomPadding] keeps the last item clear of a floating action button. [listState] lets the screen scroll
  * the list; [snackbarHostState] shows its confirmations above the FAB.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -85,6 +87,7 @@ fun KontorScreen(
     floatingActionButton: @Composable () -> Unit = {},
     bottomPadding: Dp = 32.dp,
     header: (@Composable () -> Unit)? = null,
+    offline: DataState<*>? = null,
     listState: LazyListState = rememberLazyListState(),
     snackbarHostState: SnackbarHostState? = null,
     content: LazyListScope.() -> Unit,
@@ -117,8 +120,15 @@ fun KontorScreen(
         snackbarHost = { snackbarHostState?.let { SnackbarHost(it) } },
     ) { padding ->
         Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-            header?.let {
-                Box(Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { it() }
+            val stale = offline as? DataState.Stale<*>
+            if (stale != null || header != null) {
+                Column(
+                    Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    stale?.let { OfflineMarker(it) }
+                    header?.invoke()
+                }
             }
             LazyColumn(
                 Modifier.widthIn(max = ContentMaxWidth).fillMaxSize(),

@@ -125,8 +125,7 @@ fun EinstellungenScreen(api: KontorApi, serverUrl: String, onChangeServer: (() -
         }
     }
 
-    KontorScreen(title = Destination.EINSTELLUNGEN.label) {
-        staleState?.let { item(key = "offline") { OfflineMarker(it) } }
+    KontorScreen(title = Destination.EINSTELLUNGEN.label, offline = staleState) {
         item(key = "mailbox") {
             PostfachCard(
                 status = status,

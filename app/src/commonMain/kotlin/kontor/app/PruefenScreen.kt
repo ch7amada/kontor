@@ -118,9 +118,8 @@ fun PruefenScreen(api: KontorApi) {
     val suggestionsBusy = pendingCount > 0 || suggestionStatus?.suggestionsError != null
     val allDone = !loading && emailsState !is DataState.Unavailable && emails.isEmpty() && vorschlaege.isEmpty() && !suggestionsBusy
 
-    KontorScreen(title = Destination.PRUEFEN.label) {
-        // Both sections stale together while offline; one marker is enough.
-        item(key = "offline") { OfflineMarker(if (emailsState is DataState.Stale) emailsState else suggestionsState) }
+    // Both sections stale together while offline; one marker is enough.
+    KontorScreen(title = Destination.PRUEFEN.label, offline = if (emailsState is DataState.Stale) emailsState else suggestionsState) {
         actionError?.let { item(key = "error") { ErrorText(it) } }
         when {
             emailsState is DataState.Unavailable && emails.isEmpty() -> item(key = "state") {
