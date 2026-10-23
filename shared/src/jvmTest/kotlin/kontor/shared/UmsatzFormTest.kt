@@ -41,32 +41,32 @@ class UmsatzFormTest {
     @Test
     fun anIncompleteOrInvalidOriginalAmountIsReported() {
         assertEquals(
-            UmsatzFormCheck.Invalid("Originalbetrag und Währung bitte zusammen angeben."),
+            UmsatzFormCheck.Invalid(UmsatzFormField.ORIGINAL_CURRENCY, "Originalbetrag und Währung bitte zusammen angeben."),
             checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalAmount = "15"),
         )
         assertEquals(
-            UmsatzFormCheck.Invalid("Originalbetrag und Währung bitte zusammen angeben."),
+            UmsatzFormCheck.Invalid(UmsatzFormField.ORIGINAL_AMOUNT, "Originalbetrag und Währung bitte zusammen angeben."),
             checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalCurrency = "USD"),
         )
         assertEquals(
-            UmsatzFormCheck.Invalid("Originalbetrag bitte als Zahl eingeben, z. B. 12,50."),
+            UmsatzFormCheck.Invalid(UmsatzFormField.ORIGINAL_AMOUNT, "Originalbetrag bitte als Zahl eingeben, z. B. 12,50."),
             checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalAmount = "15,5", originalCurrency = "JPY"),
         )
         assertEquals(
-            UmsatzFormCheck.Invalid(originalAmountProblem(OriginalAmountDto(1, "EUR"))!!),
+            UmsatzFormCheck.Invalid(UmsatzFormField.ORIGINAL_CURRENCY, originalAmountProblem(OriginalAmountDto(1, "EUR"))!!),
             checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalAmount = "1", originalCurrency = "eur"),
         )
         assertEquals(
-            UmsatzFormCheck.Invalid(originalAmountProblem(OriginalAmountDto(1, "DOLLAR"))!!),
+            UmsatzFormCheck.Invalid(UmsatzFormField.ORIGINAL_CURRENCY, originalAmountProblem(OriginalAmountDto(1, "DOLLAR"))!!),
             checkUmsatzForm("12.03.2026", "Diner", amount = "1", originalAmount = "1", originalCurrency = "Dollar"),
         )
     }
 
     @Test
     fun theFirstProblemInFieldOrderIsReported() {
-        assertEquals(UmsatzFormCheck.Invalid("Betrag bitte als Zahl eingeben, z. B. 12,50."), checkUmsatzForm("kein Datum", "", amount = "0"))
-        assertEquals(UmsatzFormCheck.Invalid("Betrag bitte als Zahl eingeben, z. B. 12,50."), checkUmsatzForm("12.03.2026", "Bäckerei", amount = "zwölf"))
-        assertEquals(UmsatzFormCheck.Invalid("Händler fehlt."), checkUmsatzForm("kein Datum", " ", amount = "1"))
-        assertEquals(UmsatzFormCheck.Invalid("Datum bitte als TT.MM.JJJJ eingeben."), checkUmsatzForm("31.02.2026", "Bäckerei", amount = "1"))
+        assertEquals(UmsatzFormCheck.Invalid(UmsatzFormField.AMOUNT, "Betrag bitte als Zahl eingeben, z. B. 12,50."), checkUmsatzForm("kein Datum", "", amount = "0"))
+        assertEquals(UmsatzFormCheck.Invalid(UmsatzFormField.AMOUNT, "Betrag bitte als Zahl eingeben, z. B. 12,50."), checkUmsatzForm("12.03.2026", "Bäckerei", amount = "zwölf"))
+        assertEquals(UmsatzFormCheck.Invalid(UmsatzFormField.MERCHANT, "Händler fehlt."), checkUmsatzForm("kein Datum", " ", amount = "1"))
+        assertEquals(UmsatzFormCheck.Invalid(UmsatzFormField.DATE, "Datum bitte als TT.MM.JJJJ eingeben."), checkUmsatzForm("31.02.2026", "Bäckerei", amount = "1"))
     }
 }

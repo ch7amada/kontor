@@ -11,10 +11,13 @@ const val DATE_HINT = "TT.MM.JJJJ"
  */
 data class UmsatzFields(val date: LocalDate, val merchant: String, val amountCents: Long?, val originalAmount: OriginalAmountDto? = null)
 
-/** The outcome of [checkUmsatzForm]: the parsed fields, or the German message to show next to the form. */
+/** The field of an Umsatz form a problem belongs to, so the dialog can mark it. */
+enum class UmsatzFormField { AMOUNT, MERCHANT, DATE, ORIGINAL_AMOUNT, ORIGINAL_CURRENCY }
+
+/** The outcome of [checkUmsatzForm]: the parsed fields, or the German message to show on the offending [field]. */
 sealed interface UmsatzFormCheck {
     data class Valid(val fields: UmsatzFields) : UmsatzFormCheck
-    data class Invalid(val message: String) : UmsatzFormCheck
+    data class Invalid(val field: UmsatzFormField, val message: String) : UmsatzFormCheck
 }
 
 /**
@@ -31,11 +34,13 @@ fun checkUmsatzForm(
     originalCurrency: String = "",
 ): UmsatzFormCheck {
     val cents = amount?.let { parseEuroCents(it) }
-    if (amount != null && (cents == null || cents == 0L)) return UmsatzFormCheck.Invalid("Betrag bitte als Zahl eingeben, z. B. 12,50.")
-    if (merchant.isBlank()) return UmsatzFormCheck.Invalid("Händler fehlt.")
-    val parsedDate = parseGermanOrIsoDate(date) ?: return UmsatzFormCheck.Invalid("Datum bitte als $DATE_HINT eingeben.")
+    if (amount != null && (cents == null || cents == 0L)) {
+        return UmsatzFormCheck.Invalid(UmsatzFormField.AMOUNT, "Betrag bitte als Zahl eingeben, z. B. 12,50.")
+    }
+    if (merchant.isBlank()) return UmsatzFormCheck.Invalid(UmsatzFormField.MERCHANT, "Händler fehlt.")
+    val parsedDate = parseGermanOrIsoDate(date) ?: return UmsatzFormCheck.Invalid(UmsatzFormField.DATE, "Datum bitte als $DATE_HINT eingeben.")
     val original = when (val check = checkOriginalAmount(originalAmount, originalCurrency)) {
-        is OriginalCheck.Invalid -> return UmsatzFormCheck.Invalid(check.message)
+        is OriginalCheck.Invalid -> return UmsatzFormCheck.Invalid(check.field, check.message)
         is OriginalCheck.Valid -> check.amount
     }
     return UmsatzFormCheck.Valid(UmsatzFields(parsedDate, merchant.trim(), cents, original))
@@ -43,16 +48,21 @@ fun checkUmsatzForm(
 
 private sealed interface OriginalCheck {
     data class Valid(val amount: OriginalAmountDto?) : OriginalCheck
-    data class Invalid(val message: String) : OriginalCheck
+    data class Invalid(val field: UmsatzFormField, val message: String) : OriginalCheck
 }
 
 private fun checkOriginalAmount(amount: String, currency: String): OriginalCheck {
     val code = currency.trim().uppercase()
     if (amount.isBlank() && code.isEmpty()) return OriginalCheck.Valid(null)
-    if (amount.isBlank() || code.isEmpty()) return OriginalCheck.Invalid("Originalbetrag und Währung bitte zusammen angeben.")
+    if (amount.isBlank() || code.isEmpty()) {
+        // Marks the one left empty.
+        val missing = if (amount.isBlank()) UmsatzFormField.ORIGINAL_AMOUNT else UmsatzFormField.ORIGINAL_CURRENCY
+        return OriginalCheck.Invalid(missing, "Originalbetrag und Währung bitte zusammen angeben.")
+    }
     // The currency first: it decides how many decimals the amount may have.
-    originalAmountProblem(OriginalAmountDto(1, code))?.let { return OriginalCheck.Invalid(it) }
-    val minor = parseMinorUnits(amount, code) ?: return OriginalCheck.Invalid("Originalbetrag bitte als Zahl eingeben, z. B. 12,50.")
+    originalAmountProblem(OriginalAmountDto(1, code))?.let { return OriginalCheck.Invalid(UmsatzFormField.ORIGINAL_CURRENCY, it) }
+    val minor = parseMinorUnits(amount, code)
+        ?: return OriginalCheck.Invalid(UmsatzFormField.ORIGINAL_AMOUNT, "Originalbetrag bitte als Zahl eingeben, z. B. 12,50.")
     val parsed = OriginalAmountDto(minor, code)
-    return originalAmountProblem(parsed)?.let { OriginalCheck.Invalid(it) } ?: OriginalCheck.Valid(parsed)
+    return originalAmountProblem(parsed)?.let { OriginalCheck.Invalid(UmsatzFormField.ORIGINAL_AMOUNT, it) } ?: OriginalCheck.Valid(parsed)
 }

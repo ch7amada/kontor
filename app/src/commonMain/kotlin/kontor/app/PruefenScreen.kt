@@ -28,7 +28,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,11 +44,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
 import kontor.shared.CategoryDto
-import kontor.shared.DATE_HINT
 import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.Direction
@@ -59,6 +58,7 @@ import kontor.shared.ReviewEmailDto
 import kontor.shared.StatusDto
 import kontor.shared.TransactionDto
 import kontor.shared.UmsatzFormCheck
+import kontor.shared.UmsatzFormField
 import kontor.shared.checkUmsatzForm
 import kontor.shared.formatGermanDate
 import kotlinx.coroutines.delay
@@ -210,7 +210,7 @@ fun PruefenScreen(api: KontorApi) {
         AlertDialog(
             onDismissRequest = { changing = null },
             icon = { NameAvatar(tx.merchant, size = 56.dp) },
-            title = { Text("Kategorie für ${tx.merchant}") },
+            title = { DialogTitle("Kategorie für ${tx.merchant}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Gilt für alle Umsätze dieses Händlers, auch künftige.")
@@ -218,7 +218,7 @@ fun PruefenScreen(api: KontorApi) {
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { changing = null }) { Text("Abbrechen") } },
+            dismissButton = { CancelButton { changing = null } },
         )
     }
     resolving?.let { email ->
@@ -238,18 +238,20 @@ fun PruefenScreen(api: KontorApi) {
         AlertDialog(
             onDismissRequest = { dismissing = null },
             icon = { Icon(KontorIcons.Delete, contentDescription = null) },
-            title = { Text("Kein Umsatz?") },
+            // For good: the email never comes back, so this reads as destructive like a delete.
+            iconContentColor = MaterialTheme.colorScheme.error,
+            title = { DialogTitle("Kein Umsatz?") },
             text = { Text("Die E-Mail wird nicht mehr angezeigt und nie wieder importiert.") },
             confirmButton = {
-                TextButton(onClick = {
+                ConfirmButton("Kein Umsatz", destructive = true, enabled = editsEnabled, onClick = {
                     dismissing = null
                     scope.launch {
                         actionError = writeError(ACTION_FAILED) { layer.call { api.dismissEmail(email.id) } }
                         layer.refreshAll()
                     }
-                }, enabled = editsEnabled) { Text("Kein Umsatz") }
+                })
             },
-            dismissButton = { TextButton(onClick = { dismissing = null }) { Text("Abbrechen") } },
+            dismissButton = { CancelButton { dismissing = null } },
         )
     }
 }
@@ -312,6 +314,7 @@ private class UmsatzDraft(date: String) {
     var date by mutableStateOf(date)
     var originalAmount by mutableStateOf("")
     var originalCurrency by mutableStateOf("")
+    var invalid by mutableStateOf<UmsatzFormCheck.Invalid?>(null)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -326,14 +329,16 @@ private fun ResolveDialog(
     val receivedOn = remember(email) { formatGermanDate(email.receivedAt.toLocalDateTime(TimeZone.currentSystemDefault()).date) }
     var accountId by remember { mutableStateOf(email.accountId) }
     val drafts = remember(email) { mutableStateListOf(UmsatzDraft(receivedOn)) }
+    // A field's problem is shown on that field of its draft; [error] is only what the server said.
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
 
     fun submit() {
-        val lines = drafts.mapIndexed { index, draft ->
+        drafts.forEach { it.invalid = null }
+        val lines = drafts.map { draft ->
             val fields = when (val check = checkUmsatzForm(draft.date, draft.merchant, draft.amount, draft.originalAmount, draft.originalCurrency)) {
                 is UmsatzFormCheck.Invalid -> {
-                    error = if (drafts.size > 1) "Umsatz ${index + 1}: ${check.message}" else check.message
+                    draft.invalid = check
                     return
                 }
                 is UmsatzFormCheck.Valid -> check.fields
@@ -351,7 +356,7 @@ private fun ResolveDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Mail, contentDescription = null) },
-        title = { Text("Umsätze erfassen") },
+        title = { DialogTitle("Umsätze erfassen") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AccountChoice(accounts, accountId, { accountId = it })
@@ -365,13 +370,25 @@ private fun ResolveDialog(
                                 }
                             }
                             DirectionChoice(draft.direction, { draft.direction = it })
-                            OutlinedTextField(draft.merchant, { draft.merchant = it }, Modifier.fillMaxWidth(), label = { Text("Händler") }, singleLine = true)
-                            AmountField(draft.amount, { draft.amount = it })
-                            OutlinedTextField(
-                                draft.date, { draft.date = it }, Modifier.fillMaxWidth(), label = { Text("Datum") },
-                                supportingText = { Text(DATE_HINT) }, singleLine = true,
+                            MerchantField(
+                                draft.merchant, { draft.merchant = it; draft.invalid = draft.invalid.without(UmsatzFormField.MERCHANT) },
+                                error = draft.invalid.on(UmsatzFormField.MERCHANT),
                             )
-                            OriginalAmountFields(draft.originalAmount, { draft.originalAmount = it }, draft.originalCurrency, { draft.originalCurrency = it })
+                            AmountField(
+                                draft.amount, { draft.amount = it; draft.invalid = draft.invalid.without(UmsatzFormField.AMOUNT) },
+                                error = draft.invalid.on(UmsatzFormField.AMOUNT),
+                            )
+                            DateField(
+                                draft.date, { draft.date = it; draft.invalid = draft.invalid.without(UmsatzFormField.DATE) },
+                                error = draft.invalid.on(UmsatzFormField.DATE),
+                            )
+                            // The last field of a draft; the next draft starts with buttons, so the keyboard closes here.
+                            OriginalAmountFields(
+                                draft.originalAmount, { draft.originalAmount = it; draft.invalid = draft.invalid.without(UmsatzFormField.ORIGINAL_AMOUNT) },
+                                draft.originalCurrency, { draft.originalCurrency = it; draft.invalid = draft.invalid.without(UmsatzFormField.ORIGINAL_CURRENCY) },
+                                invalid = draft.invalid,
+                                currencyImeAction = ImeAction.Done,
+                            )
                         }
                     }
                 }
@@ -383,7 +400,7 @@ private fun ResolveDialog(
                 error?.let { ErrorText(it) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit, enabled = !saving && LocalEditsEnabled.current) { Text("Speichern") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = !saving && LocalEditsEnabled.current) },
+        dismissButton = { CancelButton(onDismiss) },
     )
 }

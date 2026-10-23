@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -28,9 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,7 +45,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountKind
 import kontor.shared.CreateTransactionRequest
-import kontor.shared.DATE_HINT
 import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.Direction
@@ -53,6 +52,7 @@ import kontor.shared.GapDto
 import kontor.shared.OverviewDto
 import kontor.shared.StatusDto
 import kontor.shared.UmsatzFormCheck
+import kontor.shared.UmsatzFormField
 import kontor.shared.checkUmsatzForm
 import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
@@ -238,13 +238,16 @@ private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (L
     var date by remember { mutableStateOf(formatGermanDate(gap.toDate)) }
     var merchant by remember { mutableStateOf("Fehlender Umsatz") }
     var note by remember { mutableStateOf("") }
+    // A field's problem is shown on that field; [error] is only what the server said.
+    var invalid by remember { mutableStateOf<UmsatzFormCheck.Invalid?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
         val fields = when (val check = checkUmsatzForm(date, merchant)) {
-            is UmsatzFormCheck.Invalid -> { error = check.message; return }
+            is UmsatzFormCheck.Invalid -> { invalid = check; return }
             is UmsatzFormCheck.Valid -> check.fields
         }
+        invalid = null
         error = null
         scope.launch { error = writeError(SAVE_FAILED) { onSave(fields.date, fields.merchant, note.trim().ifEmpty { null }) } }
     }
@@ -252,20 +255,19 @@ private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (L
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Add, contentDescription = null) },
-        title = { Text("Umsatz zur Lücke") },
+        title = { DialogTitle("Umsatz zur Lücke") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AmountHeadline(formatEuro(gap.missingCents), "Konto Giro")
-                OutlinedTextField(merchant, { merchant = it }, label = { Text("Händler") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(
-                    date, { date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                MerchantField(
+                    merchant, { merchant = it; invalid = invalid.without(UmsatzFormField.MERCHANT) }, error = invalid.on(UmsatzFormField.MERCHANT),
                 )
-                OutlinedTextField(note, { note = it }, label = { Text("Notiz (optional)") }, modifier = Modifier.fillMaxWidth())
+                DateField(date, { date = it; invalid = invalid.without(UmsatzFormField.DATE) }, error = invalid.on(UmsatzFormField.DATE))
+                NoteField(note, { note = it })
                 error?.let { ErrorText(it) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = LocalEditsEnabled.current) },
+        dismissButton = { CancelButton(onDismiss) },
     )
 }

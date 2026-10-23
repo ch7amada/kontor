@@ -52,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.disabled
@@ -62,13 +64,13 @@ import kontor.shared.AccountDto
 import kontor.shared.AccountKind
 import kontor.shared.CategoryDto
 import kontor.shared.CreateTransactionRequest
-import kontor.shared.DATE_HINT
 import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.Direction
 import kontor.shared.Origin
 import kontor.shared.TransactionDto
 import kontor.shared.UmsatzFormCheck
+import kontor.shared.UmsatzFormField
 import kontor.shared.UpdateTransactionRequest
 import kontor.shared.checkUmsatzForm
 import kontor.shared.formatDayLabel
@@ -436,15 +438,6 @@ internal fun AccountChoice(accounts: List<AccountDto>, accountId: Long, onSelect
     }
 }
 
-/** The Betrag field: German notation, with the euro sign as suffix. */
-@Composable
-internal fun AmountField(amount: String, onAmount: (String) -> Unit, enabled: Boolean = true) {
-    OutlinedTextField(
-        amount, onAmount, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
-        label = { Text("Betrag") }, suffix = { Text("€") }, textStyle = MaterialTheme.typography.titleLarge,
-    )
-}
-
 /**
  * One Umsatz: Kategorie and Notiz can always be changed. Betrag, Datum, Händler and Konto only on a manual one; on an
  * imported one they are shown disabled, as the server rejects changing them. Delete asks for confirmation first.
@@ -470,9 +463,13 @@ private fun UmsatzDialog(
     var accountId by remember { mutableStateOf(tx.accountId) }
     var originalAmount by remember { mutableStateOf(tx.originalAmount?.let { formatOriginalAmount(it).substringBeforeLast(' ') } ?: "") }
     var originalCurrency by remember { mutableStateOf(tx.originalAmount?.currency ?: "") }
+    // A field's problem is shown on that field; [error] is only what the server said.
+    var invalid by remember { mutableStateOf<UmsatzFormCheck.Invalid?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val editsEnabled = LocalEditsEnabled.current
     var confirmDelete by remember { mutableStateOf(false) }
+    // Konto and Kategorie sit between the Währung and the Notiz, so "Next" jumps over them.
+    val noteFocus = remember { FocusRequester() }
 
     fun submit() {
         val categoryPart = UpdateTransactionRequest(categoryId = categoryId, clearCategory = categoryId == null, note = note.trim())
@@ -481,9 +478,10 @@ private fun UmsatzDialog(
             return
         }
         val fields = when (val check = checkUmsatzForm(date, merchant, amount, originalAmount, originalCurrency)) {
-            is UmsatzFormCheck.Invalid -> { error = check.message; return }
+            is UmsatzFormCheck.Invalid -> { invalid = check; return }
             is UmsatzFormCheck.Valid -> check.fields
         }
+        invalid = null
         error = null
         val request = categoryPart.copy(
             accountId = accountId, date = fields.date, amountCents = fields.amountCents, direction = direction, merchant = fields.merchant,
@@ -495,7 +493,7 @@ private fun UmsatzDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { NameAvatar(tx.merchant, size = 56.dp) },
-        title = { Text(if (imported) tx.merchant else "Umsatz bearbeiten", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { DialogTitle(if (imported) tx.merchant else "Umsatz bearbeiten", maxLines = 2) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (imported) {
@@ -510,16 +508,24 @@ private fun UmsatzDialog(
                     )
                 } else {
                     DirectionChoice(direction, { direction = it }, enabled = editsEnabled)
-                    AmountField(amount, { amount = it }, enabled = editsEnabled)
-                    OutlinedTextField(
-                        merchant, { merchant = it }, Modifier.fillMaxWidth(), enabled = editsEnabled, label = { Text("Händler") }, singleLine = true,
+                    AmountField(
+                        amount, { amount = it; invalid = invalid.without(UmsatzFormField.AMOUNT) },
+                        enabled = editsEnabled, error = invalid.on(UmsatzFormField.AMOUNT),
                     )
-                    OutlinedTextField(
-                        date, { date = it }, Modifier.fillMaxWidth(), enabled = editsEnabled, label = { Text("Datum") },
-                        supportingText = { Text(DATE_HINT) }, singleLine = true,
+                    MerchantField(
+                        merchant, { merchant = it; invalid = invalid.without(UmsatzFormField.MERCHANT) },
+                        enabled = editsEnabled, error = invalid.on(UmsatzFormField.MERCHANT),
+                    )
+                    DateField(
+                        date, { date = it; invalid = invalid.without(UmsatzFormField.DATE) },
+                        enabled = editsEnabled, error = invalid.on(UmsatzFormField.DATE),
                     )
                     // Kept for reference only; imported Umsätze have none (the bank email reports EUR).
-                    OriginalAmountFields(originalAmount, { originalAmount = it }, originalCurrency, { originalCurrency = it }, enabled = editsEnabled)
+                    OriginalAmountFields(
+                        originalAmount, { originalAmount = it; invalid = invalid.without(UmsatzFormField.ORIGINAL_AMOUNT) },
+                        originalCurrency, { originalCurrency = it; invalid = invalid.without(UmsatzFormField.ORIGINAL_CURRENCY) },
+                        enabled = editsEnabled, invalid = invalid, onCurrencyNext = { noteFocus.requestFocus() },
+                    )
                     AccountChoice(accounts, accountId, { accountId = it }, enabled = editsEnabled)
                 }
                 Text("Kategorie", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -527,7 +533,7 @@ private fun UmsatzDialog(
                     Text("Vorschlag: Speichern bestätigt die Kategorie für diesen Händler.", style = MaterialTheme.typography.bodySmall)
                 }
                 CategoryChips(categories, categoryId, { categoryId = it }, enabled = editsEnabled, allowNone = true)
-                OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notiz") }, enabled = editsEnabled)
+                NoteField(note, { note = it }, Modifier.focusRequester(noteFocus), enabled = editsEnabled)
                 error?.let { ErrorText(it) }
                 OutlinedButton(
                     onClick = { confirmDelete = true },
@@ -541,15 +547,16 @@ private fun UmsatzDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit, enabled = editsEnabled) { Text("Speichern") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = editsEnabled) },
+        dismissButton = { CancelButton(onDismiss) },
     )
 
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             icon = { Icon(KontorIcons.Delete, contentDescription = null) },
-            title = { Text("Umsatz löschen?") },
+            iconContentColor = MaterialTheme.colorScheme.error,
+            title = { DialogTitle("Umsatz löschen?") },
             text = {
                 Text(
                     if (imported) "„${tx.merchant}“ wird dauerhaft gelöscht und kommt auch bei späteren Abrufen nicht zurück."
@@ -557,16 +564,16 @@ private fun UmsatzDialog(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                ConfirmButton("Löschen", destructive = true, enabled = editsEnabled, onClick = {
                     scope.launch {
                         writeError("Löschen fehlgeschlagen. Server erreichbar?") { onDelete() }?.let { message ->
                             confirmDelete = false
                             error = message
                         }
                     }
-                }, enabled = editsEnabled) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+                })
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
+            dismissButton = { CancelButton { confirmDelete = false } },
         )
     }
 }
@@ -619,13 +626,16 @@ private fun NewUmsatzDialog(
     var note by remember { mutableStateOf("") }
     var originalAmount by remember { mutableStateOf("") }
     var originalCurrency by remember { mutableStateOf("") }
+    // A field's problem is shown on that field; [error] is only what the server said.
+    var invalid by remember { mutableStateOf<UmsatzFormCheck.Invalid?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
         val fields = when (val check = checkUmsatzForm(date, merchant, amount, originalAmount, originalCurrency)) {
-            is UmsatzFormCheck.Invalid -> { error = check.message; return }
+            is UmsatzFormCheck.Invalid -> { invalid = check; return }
             is UmsatzFormCheck.Valid -> check.fields
         }
+        invalid = null
         error = null
         val request = CreateTransactionRequest(
             account.id, fields.date, fields.amountCents!!, direction, fields.merchant, note.trim().ifEmpty { null }, fields.originalAmount,
@@ -644,43 +654,26 @@ private fun NewUmsatzDialog(
                 size = 56.dp,
             )
         },
-        title = { Text("Neuer Umsatz") },
+        title = { DialogTitle("Neuer Umsatz") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Konto ${account.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DirectionChoice(direction, { direction = it })
-                AmountField(amount, { amount = it })
-                OutlinedTextField(merchant, { merchant = it }, Modifier.fillMaxWidth(), label = { Text("Händler") }, singleLine = true)
-                OutlinedTextField(
-                    date, { date = it }, Modifier.fillMaxWidth(), label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true,
+                AmountField(amount, { amount = it; invalid = invalid.without(UmsatzFormField.AMOUNT) }, error = invalid.on(UmsatzFormField.AMOUNT))
+                MerchantField(
+                    merchant, { merchant = it; invalid = invalid.without(UmsatzFormField.MERCHANT) }, error = invalid.on(UmsatzFormField.MERCHANT),
                 )
-                OriginalAmountFields(originalAmount, { originalAmount = it }, originalCurrency, { originalCurrency = it })
-                OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), label = { Text("Notiz (optional)") })
+                DateField(date, { date = it; invalid = invalid.without(UmsatzFormField.DATE) }, error = invalid.on(UmsatzFormField.DATE))
+                OriginalAmountFields(
+                    originalAmount, { originalAmount = it; invalid = invalid.without(UmsatzFormField.ORIGINAL_AMOUNT) },
+                    originalCurrency, { originalCurrency = it; invalid = invalid.without(UmsatzFormField.ORIGINAL_CURRENCY) },
+                    invalid = invalid,
+                )
+                NoteField(note, { note = it })
                 error?.let { ErrorText(it) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = LocalEditsEnabled.current) },
+        dismissButton = { CancelButton(onDismiss) },
     )
-}
-
-/** The optional Original Amount of a manual Umsatz: amount and ISO currency code, for reference only (never in totals). */
-@Composable
-internal fun OriginalAmountFields(
-    amount: String,
-    onAmount: (String) -> Unit,
-    currency: String,
-    onCurrency: (String) -> Unit,
-    enabled: Boolean = true,
-) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            amount, onAmount, Modifier.weight(2f), enabled = enabled, singleLine = true,
-            label = { Text("Originalbetrag (optional)") }, supportingText = { Text("bei Fremdwährung") },
-        )
-        OutlinedTextField(
-            currency, { onCurrency(it.uppercase().take(3)) }, Modifier.weight(1f), enabled = enabled, singleLine = true,
-            label = { Text("Währung") }, supportingText = { Text("z. B. USD") },
-        )
-    }
 }

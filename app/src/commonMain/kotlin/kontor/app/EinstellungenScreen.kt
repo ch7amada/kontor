@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -26,10 +28,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,11 +39,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
 import kontor.shared.AccountKind
 import kontor.shared.CategoryDto
+import kontor.shared.DATE_HINT
 import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.ImportRuleDto
@@ -246,7 +252,7 @@ fun EinstellungenScreen(api: KontorApi) {
         AlertDialog(
             onDismissRequest = { changingMerchant = null; merchantError = null },
             icon = { NameAvatar(entry.merchant, size = 56.dp) },
-            title = { Text("Kategorie für ${entry.merchant}") },
+            title = { DialogTitle("Kategorie für ${entry.merchant}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Gilt für neue Umsätze dieses Händlers. Bisherige Umsätze behalten ihre Kategorie.")
@@ -270,7 +276,7 @@ fun EinstellungenScreen(api: KontorApi) {
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton(onClick = { changingMerchant = null; merchantError = null }) { Text("Abbrechen") } },
+            dismissButton = { CancelButton { changingMerchant = null; merchantError = null } },
         )
     }
     removingMerchant?.let { entry ->
@@ -409,18 +415,19 @@ private fun ConfirmDeleteDialog(title: String, text: String, onDismiss: () -> Un
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Delete, contentDescription = null) },
-        title = { Text(title) },
+        iconContentColor = MaterialTheme.colorScheme.error,
+        title = { DialogTitle(title) },
         text = { Text(text) },
         confirmButton = {
-            TextButton(onClick = {
+            ConfirmButton("Löschen", destructive = true, enabled = LocalEditsEnabled.current, onClick = {
                 scope.launch {
                     writeError(SAVE_FAILED) { layer.call { onDelete() } }
                     layer.refreshAll()
                     onDismiss()
                 }
-            }, enabled = LocalEditsEnabled.current) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+            })
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        dismissButton = { CancelButton(onDismiss) },
     )
 }
 
@@ -439,16 +446,18 @@ private fun CategoryNameDialog(
 ) {
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf(initial) }
+    // The name's problem is shown on the field; [error] is only what the server said.
+    var nameError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun submit() {
         val trimmed = name.trim()
-        error = when {
+        nameError = when {
             trimmed.isEmpty() -> "Name fehlt."
             existing.any { it.equals(trimmed, ignoreCase = true) } -> "Diese Kategorie gibt es schon."
             else -> null
         }
-        if (error != null) return
+        if (nameError != null) return
         scope.launch {
             error = writeError(SAVE_FAILED) { onSave(trimmed) }
         }
@@ -457,15 +466,18 @@ private fun CategoryNameDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Label, contentDescription = null) },
-        title = { Text(title) },
+        title = { DialogTitle(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FormField(
+                    name, { name = it; nameError = null }, "Name", error = nameError,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                )
                 error?.let { ErrorText(it) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = LocalEditsEnabled.current) },
+        dismissButton = { CancelButton(onDismiss) },
     )
 }
 
@@ -496,16 +508,18 @@ private fun ImportRuleDialog(
     var startDate by remember {
         mutableStateOf(formatGermanDate(initial?.startDate ?: Clock.System.todayIn(TimeZone.currentSystemDefault())))
     }
+    // A field's problem is shown on that field; [error] is only what the server said.
+    var selectorError by remember { mutableStateOf<String?>(null) }
+    var dateError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    // The Konto choice sits between the two fields, so "Next" jumps over it.
+    val dateFocus = remember { FocusRequester() }
 
     fun submit() {
         val date = parseGermanOrIsoDate(startDate)
-        error = when {
-            selector.isBlank() -> if (type == SelectorType.LABEL) "Label fehlt." else "Absender fehlt."
-            date == null -> "Datum bitte als TT.MM.JJJJ eingeben."
-            else -> null
-        }
-        if (error != null) return
+        selectorError = if (selector.isBlank()) (if (type == SelectorType.LABEL) "Label fehlt." else "Absender fehlt.") else null
+        dateError = if (date == null) "Datum bitte als $DATE_HINT eingeben." else null
+        if (selectorError != null || dateError != null) return
         scope.launch {
             error = writeError(SAVE_FAILED) { onSave(ImportRuleRequest(type, selector.trim(), accountId, date!!)) }
         }
@@ -514,7 +528,7 @@ private fun ImportRuleDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(KontorIcons.Mail, contentDescription = null) },
-        title = { Text(if (initial == null) "Neue Importregel" else "Importregel bearbeiten") },
+        title = { DialogTitle(if (initial == null) "Neue Importregel" else "Importregel bearbeiten") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ConnectedChoice(
@@ -522,26 +536,27 @@ private fun ImportRuleDialog(
                     selected = type,
                     onSelect = { type = it },
                 )
-                OutlinedTextField(
+                FormField(
                     selector,
-                    { selector = it },
-                    Modifier.fillMaxWidth(),
-                    label = { Text(if (type == SelectorType.LABEL) "Name des Labels" else "Absender-Adresse") },
-                    singleLine = true,
+                    { selector = it; selectorError = null },
+                    if (type == SelectorType.LABEL) "Name des Labels" else "Absender-Adresse",
+                    error = selectorError,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (type == SelectorType.SENDER) KeyboardType.Email else KeyboardType.Text,
+                        autoCorrectEnabled = false,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(onNext = { dateFocus.requestFocus() }),
                 )
                 AccountChoice(accounts, accountId, { accountId = it })
-                OutlinedTextField(
-                    startDate,
-                    { startDate = it },
-                    Modifier.fillMaxWidth(),
-                    label = { Text("Abrufen ab") },
-                    supportingText = { Text("TT.MM.JJJJ") },
-                    singleLine = true,
+                DateField(
+                    startDate, { startDate = it; dateError = null }, Modifier.focusRequester(dateFocus), label = "Abrufen ab", error = dateError,
+                    imeAction = ImeAction.Done,
                 )
                 error?.let { ErrorText(it) }
             }
         },
-        confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+        confirmButton = { ConfirmButton("Speichern", onClick = ::submit, enabled = LocalEditsEnabled.current) },
+        dismissButton = { CancelButton(onDismiss) },
     )
 }
