@@ -27,6 +27,9 @@ Needs JDK 21 and, for the APK, the Android SDK (API 37).
 ```
 
 The Android app asks for the server URL on first launch; the web app uses the origin it was served from.
+`-PbundleWeb` also writes a gzip copy of each wasm, js and html file, which the server sends to browsers that accept
+gzip. The content-hashed `<hash>.wasm` files are cached for a year (`immutable`); `index.html`, `kontor.js` and the
+rest are `no-cache`, so a new deploy shows up on the next visit.
 
 ### Testing
 

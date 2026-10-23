@@ -1,3 +1,6 @@
+import java.util.zip.Deflater
+import java.util.zip.GZIPOutputStream
+
 plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.kotlinSerialization)
@@ -32,9 +35,20 @@ dependencies {
 val bundleWeb = providers.gradleProperty("bundleWeb").isPresent
 val webOut = layout.buildDirectory.dir("generated/web")
 if (bundleWeb) {
+    val webDir = webOut.map { it.dir("web") }
     val copyWeb = tasks.register<Sync>("copyWebApp") {
         from(project(":app").tasks.named("wasmJsBrowserDistribution"))
-        into(webOut.map { it.dir("web") })
+        into(webDir)
+        // A gzip copy next to each wasm, js and html file, served instead when the browser accepts it (see Application.kt):
+        // compressed once here at the best level rather than on every request.
+        doLast {
+            webDir.get().asFile.walk().filter { it.isFile && it.extension in setOf("wasm", "js", "html") }.forEach { file ->
+                val gzip = object : GZIPOutputStream(file.resolveSibling("${file.name}.gz").outputStream()) {
+                    init { def.setLevel(Deflater.BEST_COMPRESSION) }
+                }
+                gzip.use { out -> file.inputStream().use { it.copyTo(out) } }
+            }
+        }
     }
     sourceSets.main { resources.srcDir(webOut) }
     tasks.processResources { dependsOn(copyWeb) }

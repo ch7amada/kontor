@@ -1,14 +1,17 @@
 package kontor.server
 
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
+import io.ktor.server.http.content.CompressedFileType
 import io.ktor.server.http.content.staticResources
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.receive
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
@@ -119,10 +122,25 @@ fun Application.kontorModule(
                 else call.respond(HttpStatusCode.Created, created)
             }
         }
-        // The wasm web app; only on the classpath when the server is built with -PbundleWeb.
-        staticResources("/", "web")
+        // The wasm web app; only on the classpath when the server is built with -PbundleWeb, which also writes the .gz
+        // copies served to browsers that accept gzip.
+        staticResources("/", "web") {
+            preCompressed(CompressedFileType.GZIP)
+            modify { url, call -> call.response.header(HttpHeaders.CacheControl, webCacheControl(url.path)) }
+        }
     }
 }
+
+/** Webpack's emitted assets are named by a hash of their content (`<20 hex digits>.wasm`), served as is or as its `.gz`. */
+private val HASHED_WEB_ASSET = Regex("[0-9a-f]{20}\\.wasm(\\.gz)?")
+
+/**
+ * A content-hashed asset never changes, so browsers keep it for good. Everything else (index.html, kontor.js, ...) keeps
+ * its name across deploys, so browsers must fetch it again each time to pick up a new deploy. They cannot revalidate it
+ * cheaply: jar entries carry one fixed Last-Modified, which would answer 304 for a changed file, so none is sent.
+ */
+private fun webCacheControl(path: String) =
+    if (HASHED_WEB_ASSET.matches(path.substringAfterLast('/'))) "public, max-age=31536000, immutable" else "no-cache"
 
 internal suspend fun io.ktor.server.application.ApplicationCall.respondError(status: HttpStatusCode, message: String, code: String? = null) =
     respond(status, ApiError(message, code))
