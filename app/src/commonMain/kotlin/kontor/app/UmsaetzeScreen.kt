@@ -353,7 +353,7 @@ internal fun AmountText(amountCents: Long, direction: Direction) {
     )
 }
 
-private fun signedEuro(cents: Long) = if (cents > 0) "+" + formatEuro(cents) else formatEuro(cents)
+internal fun signedEuro(cents: Long) = if (cents > 0) "+" + formatEuro(cents) else formatEuro(cents)
 
 /** The Kategorie of an Umsatz as a small pill; a Vorschlag is tertiary with a sparkle. */
 @Composable

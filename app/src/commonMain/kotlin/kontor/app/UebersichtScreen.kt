@@ -95,10 +95,7 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
         }
         overview?.let { data ->
             item(key = "balance") { KontostandCard(data) }
-            data.spending?.let { spending ->
-                item(key = "spending") { SpendingCard(spending, requestedMonth ?: spending.month) { requestedMonth = it } }
-            }
-            reviewCount?.let { count -> item(key = "review") { ReviewCountCard(count, onOpenPruefen) } }
+            // Lücken need action, so they come right after the Kontostand they concern.
             if (data.openGaps.isNotEmpty()) {
                 item(key = "gaps-header") { SectionHeader("Lücken", data.openGaps.size) }
                 items(data.openGaps, key = { "gap-${it.id}" }) { gap ->
@@ -116,6 +113,13 @@ fun UebersichtScreen(api: KontorApi, onChangeServer: (() -> Unit)?, onOpenPruefe
                     )
                 }
             }
+            // Emails waiting in Prüfen are action items too; with nothing waiting the card moves below the spending.
+            val reviewWaiting = (reviewCount ?: 0) > 0
+            if (reviewWaiting) item(key = "review") { ReviewCountCard(reviewCount!!, onOpenPruefen) }
+            data.spending?.let { spending ->
+                item(key = "spending") { SpendingCard(spending, requestedMonth ?: spending.month) { requestedMonth = it } }
+            }
+            if (!reviewWaiting) reviewCount?.let { count -> item(key = "review") { ReviewCountCard(count, onOpenPruefen) } }
         }
     }
 

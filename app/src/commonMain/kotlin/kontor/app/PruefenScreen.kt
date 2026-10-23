@@ -20,7 +20,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -87,6 +87,7 @@ fun PruefenScreen(api: KontorApi) {
     val statusResource = rememberResource("api/status", StatusDto.serializer())
     val suggestionsState = suggestionsResource.state
     val vorschlaege = suggestionsState.valueOrNull.orEmpty()
+    val vorschlaegeByMerchant = remember(vorschlaege) { vorschlaege.groupBy { it.merchant }.values.toList() }
     val suggestionStatus = statusResource.state.valueOrNull
     val categories = rememberResource("api/categories", ListSerializer(CategoryDto.serializer())).state.valueOrNull.orEmpty()
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
@@ -147,7 +148,7 @@ fun PruefenScreen(api: KontorApi) {
             }
         }
         if (vorschlaege.isNotEmpty() || suggestionsBusy) {
-            item(key = "suggestions-header") { SectionHeader("Vorschläge", vorschlaege.size) }
+            item(key = "suggestions-header") { SectionHeader("Vorschläge", vorschlaegeByMerchant.size) }
         }
         suggestionStatus?.let { status ->
             if (status.suggestionsPending > 0) {
@@ -165,36 +166,40 @@ fun PruefenScreen(api: KontorApi) {
         }
         if (vorschlaege.isNotEmpty()) {
             item(key = "suggestions") {
-                SegmentedGroup(vorschlaege, Modifier.animateItem()) { tx, shapes ->
+                // One row per Händler: confirming one Vorschlag makes it the Händler-Kategorie, and the server gives the
+                // Händler's other waiting Umsätze the same Kategorie (README, Merchant Category).
+                SegmentedGroup(vorschlaegeByMerchant, Modifier.animateItem()) { group, shapes ->
+                    val first = group.first()
                     SegmentedListItem(
-                        onClick = { changing = tx },
+                        onClick = { changing = first },
                         shapes = shapes,
                         colors = groupRowColors(),
                         enabled = editsEnabled,
-                        leadingContent = { NameAvatar(tx.merchant) },
+                        verticalAlignment = Alignment.CenterVertically,
+                        leadingContent = { NameAvatar(first.merchant) },
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(formatGermanDate(tx.date))
-                                CategoryTag(tx.categoryId?.let { categoryNames[it] }, suggested = true)
+                                val total = group.sumOf { it.amountCents }
+                                Text(
+                                    if (group.size == 1) "${formatGermanDate(first.date)} · ${signedEuro(total)}"
+                                    else "${group.size} Umsätze · ${signedEuro(total)}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                CategoryTag(first.categoryId?.let { categoryNames[it] }, suggested = true)
                             }
                         },
                         trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                AmountText(tx.amountCents, tx.direction)
-                                IconButton(onClick = { changing = tx }, enabled = editsEnabled) {
-                                    Icon(KontorIcons.Edit, contentDescription = "Kategorie ändern")
-                                }
-                                FilledIconButton(
-                                    onClick = { tx.categoryId?.let { confirm(tx, it) } },
-                                    enabled = editsEnabled && tx.categoryId != null,
-                                    shapes = IconButtonDefaults.shapes(),
-                                ) {
-                                    Icon(KontorIcons.Check, contentDescription = "Vorschlag bestätigen")
-                                }
+                            FilledTonalIconButton(
+                                onClick = { first.categoryId?.let { confirm(first, it) } },
+                                enabled = editsEnabled && first.categoryId != null,
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(KontorIcons.Check, contentDescription = "Vorschlag für ${first.merchant} übernehmen")
                             }
                         },
                     ) {
-                        Text(tx.merchant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(first.merchant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -208,7 +213,7 @@ fun PruefenScreen(api: KontorApi) {
             title = { Text("Kategorie für ${tx.merchant}") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Gilt für alle Umsätze dieses Händlers.")
+                    Text("Gilt für alle Umsätze dieses Händlers, auch künftige.")
                     CategoryChips(categories, tx.categoryId, { id -> id?.let { changing = null; confirm(tx, it) } }, enabled = editsEnabled)
                 }
             },
