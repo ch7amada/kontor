@@ -65,7 +65,8 @@ private val ContentMaxWidth = 840.dp
 
 /**
  * The frame every destination shares: a large flexible top app bar that collapses on scroll, and one centered lazy
- * column whose items are spaced 12dp apart. [bottomPadding] keeps the last item clear of a floating action button.
+ * column whose items are spaced 12dp apart. [header] stays pinned between the bar and the list (e.g. search and
+ * filters). [bottomPadding] keeps the last item clear of a floating action button.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -74,6 +75,7 @@ fun KontorScreen(
     subtitle: String? = null,
     floatingActionButton: @Composable () -> Unit = {},
     bottomPadding: Dp = 32.dp,
+    header: (@Composable () -> Unit)? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
@@ -95,7 +97,10 @@ fun KontorScreen(
         },
         floatingActionButton = floatingActionButton,
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.padding(padding).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            header?.let {
+                Box(Modifier.widthIn(max = ContentMaxWidth).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { it() }
+            }
             LazyColumn(
                 Modifier.widthIn(max = ContentMaxWidth).fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding),
@@ -168,19 +173,15 @@ private fun stableHash(key: String): Int = key.fold(7) { acc, c -> acc * 31 + c.
 fun initialOf(name: String): String = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
 
 /**
- * A colorful avatar for [key] (a Händler or Kategorie name): its initial in one of the expressive shapes, on one of the
- * three container colors. Purely decorative; the name is always shown as text next to it.
+ * A colorful avatar for [key] (a Händler or Kategorie name): its initial in one of the expressive shapes, in one of the
+ * theme's avatar color pairs ([LocalAvatarColors]). Purely decorative; the name is always shown as text next to it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun NameAvatar(key: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
     val hash = stableHash(key)
-    val colors = MaterialTheme.colorScheme
-    val (container, content) = when (hash % 3) {
-        0 -> colors.primaryContainer to colors.onPrimaryContainer
-        1 -> colors.secondaryContainer to colors.onSecondaryContainer
-        else -> colors.tertiaryContainer to colors.onTertiaryContainer
-    }
+    val palette = LocalAvatarColors.current.ifEmpty { listOf(MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer) }
+    val (container, content) = palette[hash % palette.size]
     val polygons = avatarPolygons
     ShapeIcon(polygons[(hash / 3) % polygons.size].toShape(), container, content, modifier, text = initialOf(key), size = size)
 }
@@ -248,9 +249,13 @@ fun <T> SegmentedGroup(
     row: @Composable (item: T, shapes: ListItemShapes) -> Unit,
 ) {
     val count = items.size + if (footer != null) 1 else 0
+    // segmentedShapes gives a lone row the plain list item shape; as a group of one it is both first and last.
+    val single = ListItemDefaults.shapes(shape = MaterialTheme.shapes.large)
+    @Composable
+    fun shapesAt(index: Int) = if (count == 1) single else ListItemDefaults.segmentedShapes(index, count)
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
-        items.forEachIndexed { index, item -> row(item, ListItemDefaults.segmentedShapes(index, count)) }
-        footer?.invoke(ListItemDefaults.segmentedShapes(count - 1, count))
+        items.forEachIndexed { index, item -> row(item, shapesAt(index)) }
+        footer?.invoke(shapesAt(count - 1))
     }
 }
 

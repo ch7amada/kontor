@@ -1,19 +1,25 @@
 package kontor.app
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.materialkolor.PaletteStyle
-import com.materialkolor.dynamicColorScheme
 import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.ktx.DynamicScheme
+import com.materialkolor.palettes.TonalPalette
+import com.materialkolor.scheme.DynamicScheme
+import com.materialkolor.toColorScheme
 import kontor.app.generated.resources.Res
 import kontor.app.generated.resources.google_sans_flex_bold
 import kontor.app.generated.resources.google_sans_flex_medium
@@ -24,29 +30,56 @@ import org.jetbrains.compose.resources.preloadFont
 /** The one fixed seed color (Indigo); both apps derive their whole palette from it. No dynamic color. */
 val KontorSeedColor = Color(0xFF4F5BD5)
 
+/** Fill and letter color pairs for avatars, one per palette (primary, secondary, tertiary); see [NameAvatar]. */
+val LocalAvatarColors = staticCompositionLocalOf<List<Pair<Color, Color>>> { emptyList() }
+
 /**
  * Material 3 Expressive theme following the system light/dark setting (prefers-color-scheme on the web).
- * The palette is the Vibrant style (a saturated indigo with lavender and violet accents) on the 2021 color spec:
- * the 2025 spec's dark scheme pairs light containers with light content colors here, which breaks contrast.
+ * The palette is the 2025 color spec in the Expressive style: indigo primary, lavender and lime accents.
  * All text is set in Google Sans Flex, the Expressive brand face, on both platforms.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KontorTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val colorScheme = remember(darkTheme) {
-        dynamicColorScheme(
-            seedColor = KontorSeedColor,
-            isDark = darkTheme,
-            style = PaletteStyle.Vibrant,
-            specVersion = ColorSpec.SpecVersion.SPEC_2021,
+    val scheme = remember(darkTheme) {
+        DynamicScheme(KontorSeedColor, darkTheme, style = PaletteStyle.Expressive, specVersion = ColorSpec.SpecVersion.SPEC_2025)
+    }
+    val colorScheme = remember(scheme) { scheme.toColorScheme().let { if (darkTheme) it.withReadableDarkContainers(scheme) else it } }
+    val avatarColors = remember(scheme) { avatarColors(scheme, darkTheme) }
+    CompositionLocalProvider(LocalAvatarColors provides avatarColors) {
+        MaterialExpressiveTheme(
+            colorScheme = colorScheme,
+            motionScheme = MotionScheme.expressive(),
+            typography = kontorTypography(),
+            content = content,
         )
     }
-    MaterialExpressiveTheme(
-        colorScheme = colorScheme,
-        motionScheme = MotionScheme.expressive(),
-        typography = kontorTypography(),
-        content = content,
-    )
+}
+
+private fun TonalPalette.color(tone: Int) = Color(tone(tone))
+
+/**
+ * In this seed's dark scheme the 2025 spec makes primary and tertiary containers light with light content, and the
+ * secondary container near-black olive. These become tone 30 containers with tone 90 content from the same palettes
+ * (a deep indigo, an olive and a lime-olive, each above 7:1), as the 2021 spec does.
+ */
+private fun ColorScheme.withReadableDarkContainers(scheme: DynamicScheme) = copy(
+    primaryContainer = scheme.primaryPalette.color(30),
+    onPrimaryContainer = scheme.primaryPalette.color(90),
+    secondaryContainer = scheme.secondaryPalette.color(30),
+    onSecondaryContainer = scheme.secondaryPalette.color(90),
+    tertiaryContainer = scheme.tertiaryPalette.color(30),
+    onTertiaryContainer = scheme.tertiaryPalette.color(90),
+)
+
+/**
+ * Avatars sit on surfaceContainer rows, where the light secondary and tertiary containers vanish (about 1:1). They get
+ * tone 80 fills with tone 20 letters in light, tone 30 with tone 90 in dark: above 7:1 for the letter, and about 1.5:1
+ * (light) or 1.9:1 (dark) against the row.
+ */
+private fun avatarColors(scheme: DynamicScheme, dark: Boolean): List<Pair<Color, Color>> {
+    val (fill, letter) = if (dark) 30 to 90 else 80 to 20
+    return listOf(scheme.primaryPalette, scheme.secondaryPalette, scheme.tertiaryPalette).map { it.color(fill) to it.color(letter) }
 }
 
 /**

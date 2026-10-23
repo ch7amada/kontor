@@ -169,42 +169,45 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                 }
             }
         },
-    ) {
-        item(key = "search") { SearchField(query, onQuery = { query = it }) }
-        item(key = "filters") {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterDropdown(
-                    label = "Kategorie",
-                    allLabel = "Alle Kategorien",
-                    options = categories.map { it.id to it.name },
-                    selected = categoryFilter,
-                    onSelect = { categoryFilter = it },
-                )
-                FilterDropdown(
-                    label = "Monat",
-                    allLabel = "Alle Monate",
-                    options = knownMonths.sortedDescending().map { it to formatMonthLabel(it) },
-                    selected = monthFilter,
-                    onSelect = { monthFilter = it },
-                )
-                FilterDropdown(
-                    label = "Konto",
-                    allLabel = "Alle Konten",
-                    options = accounts.map { it.id to it.name },
-                    selected = accountFilter,
-                    onSelect = { accountFilter = it },
-                )
-                if (filtered) {
-                    TextButton(onClick = { query = ""; monthFilter = null; categoryFilter = null; accountFilter = null }) {
-                        Text("Zurücksetzen")
+        header = {
+            // Pinned under the top app bar, so search and filters stay at hand while the list scrolls.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SearchField(query, onQuery = { query = it })
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterDropdown(
+                        label = "Kategorie",
+                        allLabel = "Alle Kategorien",
+                        options = categories.map { it.id to it.name },
+                        selected = categoryFilter,
+                        onSelect = { categoryFilter = it },
+                    )
+                    FilterDropdown(
+                        label = "Monat",
+                        allLabel = "Alle Monate",
+                        options = knownMonths.sortedDescending().map { it to formatMonthLabel(it) },
+                        selected = monthFilter,
+                        onSelect = { monthFilter = it },
+                    )
+                    FilterDropdown(
+                        label = "Konto",
+                        allLabel = "Alle Konten",
+                        options = accounts.map { it.id to it.name },
+                        selected = accountFilter,
+                        onSelect = { accountFilter = it },
+                    )
+                    if (filtered) {
+                        TextButton(onClick = { query = ""; monthFilter = null; categoryFilter = null; accountFilter = null }) {
+                            Text("Zurücksetzen")
+                        }
                     }
                 }
             }
-        }
+        },
+    ) {
         if (transactionsState is DataState.Stale) item(key = "offline") { OfflineMarker(transactionsState) }
         when {
             transactionsState is DataState.Unavailable -> item(key = "state") {
