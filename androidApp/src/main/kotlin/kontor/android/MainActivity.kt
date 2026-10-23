@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +15,8 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Transparent system bars with icons following light/dark; the Compose bars pad themselves by the insets.
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("kontor", Context.MODE_PRIVATE)
         val cacheStore = FileCacheStore(File(filesDir, "cache"))

@@ -5,8 +5,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -111,6 +115,9 @@ fun Shell(
         )
         val railScope = rememberCoroutineScope()
         val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+        // Insets: the bottom bar pads itself by the navigation bar and the rail by the start and vertical system bars;
+        // each screen's top app bar takes the status bar. What a bar covered is consumed here, so the screens' own
+        // scaffolds only pad by what is left (the navigation bar beside a rail, the keyboard).
         Scaffold(
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
@@ -128,7 +135,7 @@ fun Shell(
                 }
             },
         ) { padding ->
-            Row(Modifier.fillMaxSize().padding(padding)) {
+            Row(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                 if (useRail) {
                     WideNavigationRail(
                         state = railState,
@@ -155,7 +162,13 @@ fun Shell(
                         }
                     }
                 }
-                NavHost(navController, startDestination = Destination.UEBERSICHT.route, modifier = Modifier.weight(1f)) {
+                NavHost(
+                    navController,
+                    startDestination = Destination.UEBERSICHT.route,
+                    modifier = Modifier.weight(1f).then(
+                        if (useRail) Modifier.consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Start)) else Modifier,
+                    ),
+                ) {
                     composable(Destination.UEBERSICHT.route) { UebersichtScreen(api, onChangeServer, onOpenPruefen = { open(Destination.PRUEFEN) }) }
                     composable(Destination.UMSAETZE.route) { UmsaetzeScreen(api, onChangeServer) }
                     composable(Destination.PRUEFEN.route) { PruefenScreen(api) }

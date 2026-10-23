@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        No platform ActionBar: Compose draws the whole window edge to edge (MainActivity calls enableEdgeToEdge).
+        The window background is the app's surface color, so a cold start does not flash a different color.
+    -->
+    <style name="Theme.Kontor" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/kontor_surface</item>
+    </style>
+</resources>
