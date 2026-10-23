@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Icon
@@ -26,6 +28,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -138,19 +142,24 @@ fun KontorDialog(
 
 /**
  * The dialog-level line under a form: what the server said ([error]) or, while offline, why everything is greyed
- * out. Field problems are shown on their fields instead.
+ * out. Field problems are shown on their fields instead. It sits at the end of a form that can be taller than the
+ * screen, so a new [error] scrolls itself into view.
  */
 @Composable
 fun DialogStatus(error: String?) {
-    when {
-        error != null -> ErrorText(error)
-        !LocalEditsEnabled.current -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(KontorIcons.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-            Text(
-                "Offline – Änderungen sind erst wieder mit Verbindung möglich.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    val status = remember { BringIntoViewRequester() }
+    LaunchedEffect(error) { if (error != null) status.bringIntoView() }
+    Box(Modifier.bringIntoViewRequester(status)) {
+        when {
+            error != null -> ErrorText(error)
+            !LocalEditsEnabled.current -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(KontorIcons.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                Text(
+                    "Offline – Änderungen sind erst wieder mit Verbindung möglich.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

@@ -142,15 +142,13 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     // A new Umsatz to scroll to once the reloaded list has it; dropped when the filters change (it may not match them).
     var scrollTo by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(filterQuery) { scrollTo = null }
-    // The list items before the first day header; keep in step with the items emitted below.
-    val itemsBeforeDays = if (transactionsState is DataState.Stale) 1 else 0
     LaunchedEffect(scrollTo, days) {
         val target = scrollTo ?: return@LaunchedEffect
         val dayIndex = days.indexOfFirst { day -> day.transactions.any { it.id == target } }
         if (dayIndex < 0) return@LaunchedEffect
         scrollTo = null
         // Each day is its header plus its group; scrolling to the header keeps the day's label in view above the new row.
-        listState.animateScrollToItem(itemsBeforeDays + 2 * dayIndex)
+        listState.animateScrollToItem(2 * dayIndex)
     }
 
     KontorScreen(
@@ -200,8 +198,11 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
             }
         },
         header = {
-            // Pinned under the top app bar, so search and filters stay at hand while the list scrolls.
+            // Pinned under the top app bar, so search and filters stay at hand while the list scrolls. The offline marker
+            // is pinned too: as a list item it would land above a list that is already showing (the list keeps its
+            // first visible item in place), so going offline would look like nothing happened.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OfflineMarker(transactionsState)
                 SearchField(query, onQuery = { query = it })
                 // The chips scroll edge to edge; at rest they line up with the 16dp side padding.
                 Row(
@@ -243,7 +244,6 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
             }
         },
     ) {
-        if (transactionsState is DataState.Stale) item(key = "offline") { OfflineMarker(transactionsState) }
         when {
             transactionsState is DataState.Unavailable -> item(key = "state") {
                 UnavailableBlock(
