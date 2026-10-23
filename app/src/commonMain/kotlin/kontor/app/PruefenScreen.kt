@@ -369,13 +369,13 @@ private fun ResolveDialog(
                                 }
                             }
                             DirectionChoice(draft.direction, { draft.direction = it })
-                            MerchantField(
-                                draft.merchant, { draft.merchant = it; draft.invalid = draft.invalid.without(UmsatzFormField.MERCHANT) },
-                                error = draft.invalid.on(UmsatzFormField.MERCHANT),
-                            )
                             AmountField(
                                 draft.amount, { draft.amount = it; draft.invalid = draft.invalid.without(UmsatzFormField.AMOUNT) },
                                 error = draft.invalid.on(UmsatzFormField.AMOUNT),
+                            )
+                            MerchantField(
+                                draft.merchant, { draft.merchant = it; draft.invalid = draft.invalid.without(UmsatzFormField.MERCHANT) },
+                                error = draft.invalid.on(UmsatzFormField.MERCHANT),
                             )
                             DateField(
                                 draft.date, { draft.date = it; draft.invalid = draft.invalid.without(UmsatzFormField.DATE) },
