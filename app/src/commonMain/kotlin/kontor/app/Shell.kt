@@ -1,5 +1,13 @@
 package kontor.app
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -50,6 +58,22 @@ private val RailMinWidth = 600.dp
 
 /** From this window width on (expanded) the rail starts expanded, with labels beside the icons. */
 private val ExpandedRailMinWidth = 1000.dp
+
+/*
+ * Fade-through between the top-level destinations (Material motion): the old screen fades out over the first 90 ms,
+ * then the new one fades in while growing from 92 %. No lateral slide or shrink, which would imply a hierarchy the
+ * destinations do not have. The same transition is used for a predictive back gesture, which scrubs it with the
+ * finger and runs it backwards on cancel; navigation-compose's defaults (a 700 ms crossfade, and the old screen
+ * shrinking over a barely visible new one during the gesture) looked muddled.
+ */
+private const val FadeOutMillis = 90
+private const val FadeInMillis = 210
+
+private val fadeThroughEnter: EnterTransition =
+    fadeIn(tween(FadeInMillis, delayMillis = FadeOutMillis, easing = LinearOutSlowInEasing)) +
+        scaleIn(tween(FadeInMillis, delayMillis = FadeOutMillis, easing = LinearOutSlowInEasing), initialScale = 0.92f)
+
+private val fadeThroughExit: ExitTransition = fadeOut(tween(FadeOutMillis, easing = FastOutLinearInEasing))
 
 /** The German wording from the GLOSSARY.md table (plus the two screens that are not glossary terms). */
 val Destination.label: String
@@ -167,6 +191,12 @@ fun Shell(
                 NavHost(
                     navController,
                     startDestination = Destination.UEBERSICHT.route,
+                    enterTransition = { fadeThroughEnter },
+                    exitTransition = { fadeThroughExit },
+                    popEnterTransition = { fadeThroughEnter },
+                    popExitTransition = { fadeThroughExit },
+                    predictivePopEnterTransition = { fadeThroughEnter },
+                    predictivePopExitTransition = { fadeThroughExit },
                     modifier = Modifier.weight(1f).then(
                         if (useRail) Modifier.consumeWindowInsets(WindowInsets.systemBars.only(WindowInsetsSides.Start)) else Modifier,
                     ),
