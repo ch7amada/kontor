@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonDefaults
@@ -541,7 +540,7 @@ private fun UmsatzDialog(
         icon = { NameAvatar(tx.merchant, size = 56.dp) },
         title = { DialogTitle(if (imported) tx.merchant else "Umsatz bearbeiten", maxLines = 2) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (imported) {
                     AmountHeadline(
                         signedEuro(tx.amountCents),
@@ -705,7 +704,7 @@ private fun NewUmsatzDialog(
         },
         title = { DialogTitle("Neuer Umsatz") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Konto ${account.name}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 DirectionChoice(direction, { direction = it })
                 AmountField(amount, { amount = it; invalid = invalid.without(UmsatzFormField.AMOUNT) }, error = invalid.on(UmsatzFormField.AMOUNT))

@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -264,7 +262,7 @@ private fun FillGapDialog(gap: GapDto, onDismiss: () -> Unit, onSave: suspend (L
         icon = { Icon(KontorIcons.Add, contentDescription = null) },
         title = { DialogTitle("Umsatz zur Lücke") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AmountHeadline(formatEuro(gap.missingCents), "Konto Giro")
                 MerchantField(
                     merchant, { merchant = it; invalid = invalid.without(UmsatzFormField.MERCHANT) }, error = invalid.on(UmsatzFormField.MERCHANT),

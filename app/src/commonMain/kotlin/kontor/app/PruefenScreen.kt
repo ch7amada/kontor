@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -211,7 +209,7 @@ fun PruefenScreen(api: KontorApi) {
             icon = { NameAvatar(tx.merchant, size = 56.dp) },
             title = { DialogTitle("Kategorie für ${tx.merchant}") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Gilt für alle Umsätze dieses Händlers, auch künftige.")
                     CategoryChips(categories, tx.categoryId, { id -> id?.let { changing = null; confirm(tx, it) } }, enabled = editsEnabled)
                     DialogStatus(null)
@@ -363,7 +361,7 @@ private fun ResolveDialog(
         icon = { Icon(KontorIcons.Mail, contentDescription = null) },
         title = { DialogTitle("Umsätze erfassen") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AccountChoice(accounts, accountId, { accountId = it })
                 drafts.forEachIndexed { index, draft ->
                     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {

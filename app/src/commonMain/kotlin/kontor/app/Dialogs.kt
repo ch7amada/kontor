@@ -1,6 +1,8 @@
 package kontor.app
 
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -24,6 +28,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -39,7 +45,8 @@ internal expect fun edgeToEdgeDialogProperties(): DialogProperties
 /**
  * An alert dialog (icon, title, content, actions; laid out as the M3 AlertDialog) that always fits the visible area:
  * it keeps clear of the status bar, the navigation bar and the keyboard, and only its [text] scrolls when space runs
- * short, so icon, title and actions stay in view (e.g. at a large font scale with the keyboard open).
+ * short, so icon, title and actions stay in view (e.g. at a large font scale with the keyboard open). [text] gets its
+ * scrolling from here, so it must not scroll itself. While it can scroll, dividers set it off from title and actions.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,30 +75,54 @@ fun KontorDialog(
                 color = AlertDialogDefaults.containerColor,
                 tonalElevation = AlertDialogDefaults.TonalElevation,
             ) {
-                Column(Modifier.padding(24.dp)) {
+                // No side padding here: the dividers of scrolling content run the full width.
+                Column(Modifier.padding(vertical = 24.dp)) {
                     icon?.let {
                         CompositionLocalProvider(LocalContentColor provides iconContentColor) {
-                            Box(Modifier.padding(bottom = 16.dp).align(Alignment.CenterHorizontally)) { it() }
+                            Box(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 16.dp).align(Alignment.CenterHorizontally)) { it() }
                         }
                     }
                     title?.let {
                         CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.titleContentColor) {
                             ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
-                                Box(Modifier.padding(bottom = 16.dp).align(if (icon == null) Alignment.Start else Alignment.CenterHorizontally)) { it() }
+                                Box(
+                                    Modifier.padding(start = 24.dp, end = 24.dp, bottom = if (text != null) 8.dp else 16.dp)
+                                        .align(if (icon == null) Alignment.Start else Alignment.CenterHorizontally),
+                                ) { it() }
                             }
                         }
                     }
                     text?.let {
+                        val scroll = rememberScrollState()
+                        val dividerColor = MaterialTheme.colorScheme.outlineVariant
                         CompositionLocalProvider(LocalContentColor provides AlertDialogDefaults.textContentColor) {
                             ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-                                // Takes what is left, so a long form scrolls instead of pushing title or actions out.
-                                Box(Modifier.weight(1f, fill = false).padding(bottom = 24.dp).align(Alignment.Start)) { it() }
+                                // Takes what is left, so a long form scrolls instead of pushing title or actions out. The
+                                // 16dp above and 24dp below are split around the dividers, which are drawn only while
+                                // the content is taller than the room it gets (maxValue is MAX_VALUE before measuring).
+                                Box(
+                                    Modifier.weight(1f, fill = false)
+                                        .fillMaxWidth()
+                                        .drawWithContent {
+                                            drawContent()
+                                            if (scroll.maxValue in 1 until Int.MAX_VALUE) {
+                                                val stroke = 1.dp.toPx()
+                                                val top = stroke / 2
+                                                val bottom = size.height - stroke / 2
+                                                drawLine(dividerColor, Offset(0f, top), Offset(size.width, top), stroke)
+                                                drawLine(dividerColor, Offset(0f, bottom), Offset(size.width, bottom), stroke)
+                                            }
+                                        }
+                                        .verticalScroll(scroll)
+                                        .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp),
+                                ) { it() }
                             }
                         }
+                        Spacer(Modifier.height(12.dp))
                     }
                     ProvideTextStyle(MaterialTheme.typography.labelLarge) {
                         FlowRow(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {

@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -283,7 +281,7 @@ fun EinstellungenScreen(api: KontorApi, serverUrl: String, onChangeServer: (() -
             icon = { NameAvatar(entry.merchant, size = 56.dp) },
             title = { DialogTitle("Kategorie für ${entry.merchant}") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Gilt für neue Umsätze dieses Händlers. Bisherige Umsätze behalten ihre Kategorie.")
                     CategoryChips(
                         categories.orEmpty(),
@@ -502,7 +500,7 @@ private fun CategoryNameDialog(
         icon = { Icon(KontorIcons.Label, contentDescription = null) },
         title = { DialogTitle(title) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FormField(
                     name, { name = it; nameError = null }, "Name", error = nameError,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
@@ -564,7 +562,7 @@ private fun ImportRuleDialog(
         icon = { Icon(KontorIcons.Mail, contentDescription = null) },
         title = { DialogTitle(if (initial == null) "Neue Importregel" else "Importregel bearbeiten") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ConnectedChoice(
                     SelectorType.entries.map { Choice(it, it.label, if (it == SelectorType.LABEL) KontorIcons.Label else KontorIcons.Mail) },
                     selected = type,
