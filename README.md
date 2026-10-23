@@ -42,7 +42,7 @@ cp .env.example .env     # set KONTOR_BIND_ADDR to this host's Tailscale IP
 docker compose up --build
 ```
 
-The server is published on that Tailscale address only (ADR-0001). The database lives in the
+Needs Docker Compose 2.20 or newer. The server is published on that Tailscale address only (ADR-0001). The database lives in the
 `kontor-data` volume. Without Docker, `server/build/install/server/bin/server` reads `KONTOR_DB`,
 `KONTOR_HOST` (default `127.0.0.1`) and `KONTOR_PORT` (default `8080`).
 
@@ -169,7 +169,7 @@ Merchant's pending Transactions at once (one call per Merchant). The Category co
 the Transaction carries `suggested: true` (shown as "Vorschlag") until the owner confirms or changes it.
 `"unknown"` (or a name that is no Category) leaves it uncategorized; a Merchant with a Merchant Category is
 never sent to the Suggester. There is no Suggester unless `KONTOR_OLLAMA_URL` is set (then `Main.kt` wires the
-Ollama adapter); without it nothing is suggested.
+Ollama adapter); without it nothing is queued or suggested, and whatever an earlier run left pending is dropped at start.
 
 - `GET /api/suggestions` lists the Transactions with an unconfirmed Vorschlag.
 - `POST /api/suggestions/{id}/confirm` with `{categoryId}` confirms (the Transaction's own Category) or changes
@@ -192,10 +192,21 @@ Ollama adapter); without it nothing is suggested.
 ### The Ollama Suggester
 
 `OllamaCategorySuggester` (ADR-0005) asks a local `gemma-4-E2B-it` (4-bit) in Ollama. It is opt-in: set
-`COMPOSE_PROFILES=llm` and `KONTOR_OLLAMA_URL=http://ollama:11434` in `.env` (see `.env.example`). Then `docker compose up` starts an
+`COMPOSE_PROFILES=llm` in `.env` (see `.env.example`), which also sets `KONTOR_OLLAMA_URL=http://ollama:11434` for the
+server. Then `docker compose up` starts an
 `ollama` service (image `ollama/ollama:0.40.6`, model `gemma4:e2b-it-q4_K_M`, pulled on first start, ~4.6 GB, kept in the
 `ollama-models` volume). It has no published port: it is reachable only as `http://ollama:11434` from the `kontor` service,
 which waits until the model is present. Ollama has no authentication, so never add a `ports:` entry to it (ADR-0001).
+
+Turning it off again (or upgrading an install from before it was opt-in): remove `COMPOSE_PROFILES=llm` from `.env`.
+`docker compose up` does not stop a container whose profile is no longer active, so stop and remove it, and drop the
+model volume if you want the disk space back:
+
+```
+docker compose --profile llm rm -sf ollama
+docker volume rm "$(basename "$PWD")_ollama-models"   # the compose project name, by default the directory name
+docker compose up -d
+```
 
 - Environment: `KONTOR_OLLAMA_URL` (from `.env`; unset means no Suggester) and `KONTOR_OLLAMA_MODEL`
   (default `gemma4:e2b-it-q4_K_M`, from `OLLAMA_MODEL` in `.env`). Without Docker, run Ollama yourself and set the URL.

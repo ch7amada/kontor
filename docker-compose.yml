@@ -16,9 +16,10 @@ services:
       # Only for a provider other than Gmail (default imap.gmail.com, port 993, TLS):
       KONTOR_MAILBOX_HOST: ${KONTOR_MAILBOX_HOST:-}
       KONTOR_MAILBOX_PORT: ${KONTOR_MAILBOX_PORT:-}
-      # The optional Category Suggester (ADR-0005, ADR-0006): off unless .env enables the `llm` profile and sets
-      # KONTOR_OLLAMA_URL=http://ollama:11434 (Ollama on the compose network, not reachable from outside it).
-      KONTOR_OLLAMA_URL: ${KONTOR_OLLAMA_URL:-}
+      # The optional Category Suggester (ADR-0005, ADR-0006): off unless .env sets COMPOSE_PROFILES=llm, which starts the
+      # ollama service and points the server at it (on the compose network, not reachable from outside it).
+      # KONTOR_OLLAMA_URL in .env overrides that, e.g. for an Ollama running elsewhere.
+      KONTOR_OLLAMA_URL: ${KONTOR_OLLAMA_URL:-${COMPOSE_PROFILES:+http://ollama:11434}}
       KONTOR_OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:e2b-it-q4_K_M}
     ports:
       # Bound to the Tailscale address only, never to 0.0.0.0. Set KONTOR_BIND_ADDR in .env.
@@ -29,6 +30,7 @@ services:
       ollama:
         # Only with the `llm` profile. Healthy means the model is pulled. The first start waits for the ~4.6 GB
         # download, so suggestions never start (and never burn their retries) against a model that is not there yet.
+        # `required: false` needs Docker Compose 2.20 or newer.
         condition: service_healthy
         required: false
 
