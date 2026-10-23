@@ -1,6 +1,5 @@
 package kontor.app
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +91,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlin.math.abs
 import kotlin.time.Clock
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
@@ -263,7 +262,7 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
             }
         }
         days.forEach { day ->
-            stickyHeader(key = "day-${day.date}") {
+            item(key = "day-${day.date}") {
                 DayHeader(formatDayLabel(day.date, today), day.transactions.sumOf { it.amountCents })
             }
             item(key = "group-${day.date}") {
@@ -368,7 +367,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
     )
 }
 
-/** The sticky label of one day ("Heute", "Montag, 12. Oktober") with the day's net sum. */
+/** The label of one day ("Heute", "Montag, 12. Oktober") with the day's net sum. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DayHeader(label: String, netCents: Long) {

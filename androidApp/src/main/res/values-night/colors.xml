@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- About the dark surface of KontorTheme (app/.../Theme.kt), shown until Compose draws; keep it close to it. -->
-    <color name="kontor_surface">#131318</color>
+    <!-- The dark surface of KontorTheme (app/.../Theme.kt), shown until Compose draws; change both together. -->
+    <color name="kontor_surface">#0E0C1B</color>
 </resources>

@@ -11,6 +11,8 @@ kotlin {
         namespace = "kontor.app"
         compileSdk = 37
         minSdk = 26
+        // Packages composeResources (the bundled fonts) into the APK; without it Android silently falls back to Roboto.
+        androidResources { enable = true }
     }
     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
     wasmJs {

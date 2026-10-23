@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -225,7 +226,14 @@ private fun LueckeCard(gap: GapDto, onAcknowledge: () -> Unit, onFill: () -> Uni
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Umsatz hinzufügen")
                 }
-                OutlinedButton(onClick = onAcknowledge, enabled = enabled, shapes = ButtonDefaults.shapes()) { Text("Zur Kenntnis genommen") }
+                // On the error container, label and outline take its content color (the default outline is too faint).
+                OutlinedButton(
+                    onClick = onAcknowledge,
+                    enabled = enabled,
+                    shapes = ButtonDefaults.shapes(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onErrorContainer),
+                    border = BorderStroke(1.dp, colors.onErrorContainer),
+                ) { Text("Zur Kenntnis genommen") }
             }
         }
     }

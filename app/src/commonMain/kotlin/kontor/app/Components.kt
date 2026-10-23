@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
@@ -95,12 +96,17 @@ fun KontorScreen(
         // consume (the navigation bar beside a rail, the keyboard, a landscape cutout).
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         topBar = {
-            // Centered in the same max width as the content, so the title lines up with the column on wide windows.
-            // The bar keeps the surface color when scrolled, so its narrower width never shows as a band.
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            // Centered in the same max width and inside the same horizontal insets as the content, so the title lines
+            // up with the column at every width and orientation. The bar keeps the surface color when scrolled, so its
+            // narrower width never shows as a band.
+            Box(
+                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+                contentAlignment = Alignment.TopCenter,
+            ) {
                 LargeFlexibleTopAppBar(
                     title = { Text(title) },
                     modifier = Modifier.widthIn(max = ContentMaxWidth),
+                    windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
                     subtitle = subtitle?.let { { Text(it) } },
                     colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
                     scrollBehavior = scrollBehavior,

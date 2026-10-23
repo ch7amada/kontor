@@ -36,8 +36,19 @@ fun KontorTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
     val scheme = remember(darkTheme) {
         DynamicScheme(KontorSeedColor, darkTheme, style = PaletteStyle.Expressive, specVersion = ColorSpec.SpecVersion.SPEC_2025)
     }
-    val colorScheme = remember(scheme) { scheme.toColorScheme().let { if (darkTheme) it.withReadableDarkContainers(scheme) else it } }
-    val avatarColors = remember(scheme) { avatarColors(scheme, darkTheme) }
+    // In dark, the Expressive secondary (olive) reads muddy on controls; they take the calm indigo secondary of the
+    // TonalSpot style instead, and lime-olive stays with tertiary for highlights. Light keeps the Expressive secondary.
+    val secondaryPalette = remember(scheme) {
+        if (darkTheme) {
+            DynamicScheme(KontorSeedColor, true, style = PaletteStyle.TonalSpot, specVersion = ColorSpec.SpecVersion.SPEC_2025).secondaryPalette
+        } else {
+            scheme.secondaryPalette
+        }
+    }
+    val colorScheme = remember(scheme) {
+        scheme.toColorScheme().let { if (darkTheme) it.withReadableDarkContainers(scheme, secondaryPalette) else it }
+    }
+    val avatarColors = remember(scheme) { avatarColors(scheme, secondaryPalette, darkTheme) }
     CompositionLocalProvider(LocalAvatarColors provides avatarColors) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
@@ -52,14 +63,17 @@ private fun TonalPalette.color(tone: Int) = Color(tone(tone))
 
 /**
  * In this seed's dark scheme the 2025 spec makes primary and tertiary containers light with light content, and the
- * secondary container near-black olive. These become tone 30 containers with tone 90 content from the same palettes
- * (a deep indigo, an olive and a lime-olive, each above 7:1), as the 2021 spec does.
+ * secondary container near-black olive. These become tone 30 containers with tone 90 content (a deep indigo, a
+ * lavender-grey indigo from [secondaryPalette] and a lime-olive, each above 7:1), as the 2021 spec does; secondary
+ * itself moves to [secondaryPalette] too.
  */
-private fun ColorScheme.withReadableDarkContainers(scheme: DynamicScheme) = copy(
+private fun ColorScheme.withReadableDarkContainers(scheme: DynamicScheme, secondaryPalette: TonalPalette) = copy(
     primaryContainer = scheme.primaryPalette.color(30),
     onPrimaryContainer = scheme.primaryPalette.color(90),
-    secondaryContainer = scheme.secondaryPalette.color(30),
-    onSecondaryContainer = scheme.secondaryPalette.color(90),
+    secondary = secondaryPalette.color(80),
+    onSecondary = secondaryPalette.color(20),
+    secondaryContainer = secondaryPalette.color(30),
+    onSecondaryContainer = secondaryPalette.color(90),
     tertiaryContainer = scheme.tertiaryPalette.color(30),
     onTertiaryContainer = scheme.tertiaryPalette.color(90),
 )
@@ -69,9 +83,9 @@ private fun ColorScheme.withReadableDarkContainers(scheme: DynamicScheme) = copy
  * tone 80 fills with tone 20 letters in light, tone 30 with tone 90 in dark: above 7:1 for the letter, and about 1.5:1
  * (light) or 1.9:1 (dark) against the row.
  */
-private fun avatarColors(scheme: DynamicScheme, dark: Boolean): List<Pair<Color, Color>> {
+private fun avatarColors(scheme: DynamicScheme, secondaryPalette: TonalPalette, dark: Boolean): List<Pair<Color, Color>> {
     val (fill, letter) = if (dark) 30 to 90 else 80 to 20
-    return listOf(scheme.primaryPalette, scheme.secondaryPalette, scheme.tertiaryPalette).map { it.color(fill) to it.color(letter) }
+    return listOf(scheme.primaryPalette, secondaryPalette, scheme.tertiaryPalette).map { it.color(fill) to it.color(letter) }
 }
 
 /**
