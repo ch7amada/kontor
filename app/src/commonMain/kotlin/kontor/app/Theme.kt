@@ -8,24 +8,16 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.ktx.DynamicScheme
 import com.materialkolor.palettes.TonalPalette
 import com.materialkolor.scheme.DynamicScheme
 import com.materialkolor.toColorScheme
-import kontor.app.generated.resources.Res
-import kontor.app.generated.resources.google_sans_flex_bold
-import kontor.app.generated.resources.google_sans_flex_medium
-import kontor.app.generated.resources.google_sans_flex_regular
-import org.jetbrains.compose.resources.ExperimentalResourceApi
-import org.jetbrains.compose.resources.preloadFont
 
 /** The one fixed seed color (Indigo); both apps derive their whole palette from it. No dynamic color. */
 val KontorSeedColor = Color(0xFF4F5BD5)
@@ -84,18 +76,18 @@ private fun avatarColors(scheme: DynamicScheme, dark: Boolean): List<Pair<Color,
 
 /**
  * The type scale in Google Sans Flex: static Latin instances of the weights the scale uses (400, 500, 700), about
- * 55 KB each (`composeResources/font`, OFL in `composeResources/files/licenses`). The web loads resources
- * asynchronously, so until all three are there the default family is used; text never waits for the font.
+ * 55 KB each (`composeResources/font`, OFL in `composeResources/files/licenses`). Until [kontorFontFamily] has the
+ * family (the web loads it asynchronously), the default family is used; text never waits for the font.
  */
-@OptIn(ExperimentalResourceApi::class)
 @Composable
 private fun kontorTypography(): Typography {
-    val regular by preloadFont(Res.font.google_sans_flex_regular, FontWeight.Normal)
-    val medium by preloadFont(Res.font.google_sans_flex_medium, FontWeight.Medium)
-    val bold by preloadFont(Res.font.google_sans_flex_bold, FontWeight.Bold)
-    val fonts = listOfNotNull(regular, medium, bold)
-    return remember(fonts) { if (fonts.size == 3) Typography().withFamily(FontFamily(fonts)) else Typography() }
+    val family = kontorFontFamily()
+    return remember(family) { family?.let { Typography().withFamily(it) } ?: Typography() }
 }
+
+/** Google Sans Flex in its three weights, or null while it is still loading. */
+@Composable
+internal expect fun kontorFontFamily(): FontFamily?
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun Typography.withFamily(family: FontFamily) = copy(

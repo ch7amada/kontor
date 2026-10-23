@@ -59,6 +59,7 @@ import kontor.shared.formatGermanDate
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
+import kotlin.math.abs
 
 /**
  * Übersicht: the current Giro Kontostand, the month's spending (total and per Kategorie, switchable by month),
@@ -204,7 +205,11 @@ private fun LueckeCard(gap: GapDto, onAcknowledge: () -> Unit, onFill: () -> Uni
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 ShapeIcon(MaterialShapes.SoftBurst.toShape(), colors.error, colors.onError, icon = KontorIcons.Warning, size = 48.dp)
                 Column(Modifier.weight(1f)) {
-                    Text("Es fehlen ${formatEuro(gap.missingCents)}", style = MaterialTheme.typography.titleLargeEmphasized)
+                    // The sign says which way the money is missing (as FillGapDialog books it); the amount reads as a magnitude.
+                    Text(
+                        "Es fehlen ${formatEuro(abs(gap.missingCents))} an ${if (gap.missingCents < 0) "Ausgaben" else "Eingängen"}",
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                    )
                     Text("${formatGermanDate(gap.fromDate)} – ${formatGermanDate(gap.toDate)}", style = MaterialTheme.typography.labelLarge)
                 }
             }
