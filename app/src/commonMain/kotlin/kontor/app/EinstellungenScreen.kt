@@ -4,41 +4,42 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LargeFlexibleTopAppBar
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemShapes
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
 import kontor.shared.AccountKind
@@ -70,7 +71,7 @@ private val SelectorType.label: String
     }
 
 /** Einstellungen: the Postfach (status, "Jetzt abrufen"), the Importregeln, the Kategorien and the Händler-Kategorien. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EinstellungenScreen(api: KontorApi) {
     val scope = rememberCoroutineScope()
@@ -83,8 +84,10 @@ fun EinstellungenScreen(api: KontorApi) {
     val statusResource = rememberResource("api/status", StatusDto.serializer())
     val states = listOf(accountsResource.state, rulesResource.state, categoriesResource.state, merchantCategoriesResource.state, statusResource.state)
     val accounts = accountsResource.state.valueOrNull.orEmpty()
+    val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
     val rules = rulesResource.state.valueOrNull
     val categories = categoriesResource.state.valueOrNull
+    val categoryNames = remember(categories) { categories.orEmpty().associate { it.id to it.name } }
     val merchantCategories = merchantCategoriesResource.state.valueOrNull
     val server = statusResource.state.valueOrNull
     val status = server?.mailbox
@@ -104,14 +107,6 @@ fun EinstellungenScreen(api: KontorApi) {
     var merchantError by remember { mutableStateOf<String?>(null) }
     var removingMerchant by remember { mutableStateOf<MerchantCategoryDto?>(null) }
 
-    suspend fun reload() {
-        accountsResource.refresh()
-        rulesResource.refresh()
-        categoriesResource.refresh()
-        merchantCategoriesResource.refresh()
-        statusResource.refresh()
-    }
-
     fun pullNow() {
         pulling = true
         pullMessage = null
@@ -124,97 +119,85 @@ fun EinstellungenScreen(api: KontorApi) {
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentWindowInsets = WindowInsets(0),
-        topBar = { LargeFlexibleTopAppBar(title = { Text(Destination.EINSTELLUNGEN.label) }, scrollBehavior = scrollBehavior) },
-    ) { padding ->
-        LazyColumn(
-            Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            staleState?.let { item { OfflineMarker(it) } }
-            item { SectionTitle("Postfach") }
-            item {
-                ElevatedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (loadError) Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
-                        status?.let { StatusLines(it, connection) }
-                        pullMessage?.let { Text(it) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = ::pullNow, enabled = !pulling && editsEnabled && status?.configured == true) {
-                                Text(if (pulling) "Abruf läuft …" else "Jetzt abrufen")
-                            }
-                            if (loadError) OutlinedButton(onClick = { scope.launch { reload() } }) { Text("Erneut versuchen") }
-                        }
-                    }
+    KontorScreen(title = Destination.EINSTELLUNGEN.label) {
+        staleState?.let { item(key = "offline") { OfflineMarker(it) } }
+        item(key = "mailbox") {
+            PostfachCard(
+                status = status,
+                connection = connection,
+                loadError = loadError,
+                pulling = pulling,
+                pullMessage = pullMessage,
+                canPull = !pulling && editsEnabled && status?.configured == true,
+                onPull = ::pullNow,
+                onRetry = { layer.refreshAll() },
+            )
+        }
+
+        item(key = "rules-header") { SectionHeader("Importregeln", rules?.size) }
+        if (rules?.isEmpty() == true) item(key = "rules-empty") { EmptyHint("Noch keine Importregeln. Sie legen fest, welche E-Mails Kontor liest.") }
+        item(key = "rules") {
+            SegmentedGroup(
+                rules.orEmpty(),
+                footer = { shapes -> AddRow("Importregel hinzufügen", shapes, enabled = editsEnabled && accounts.isNotEmpty()) { adding = true } },
+            ) { rule, shapes ->
+                SegmentedListItem(
+                    onClick = { editing = rule },
+                    shapes = shapes,
+                    enabled = editsEnabled,
+                    leadingContent = {
+                        ShapeIcon(
+                            MaterialShapes.Cookie6Sided.toShape(),
+                            MaterialTheme.colorScheme.secondaryContainer,
+                            MaterialTheme.colorScheme.onSecondaryContainer,
+                            icon = if (rule.selectorType == SelectorType.LABEL) KontorIcons.Label else KontorIcons.Mail,
+                        )
+                    },
+                    overlineContent = { Text(rule.selectorType.label) },
+                    supportingContent = { Text("Konto ${accountNames[rule.accountId] ?: "?"} · ab ${formatGermanDate(rule.startDate)}") },
+                    trailingContent = { DeleteButton("Importregel löschen", editsEnabled) { deleting = rule } },
+                ) {
+                    Text(rule.selector, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            item { SectionTitle("Importregeln") }
-            if (rules?.isEmpty() == true) {
-                item { Text("Noch keine Importregeln.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+
+        item(key = "categories-header") { SectionHeader("Kategorien", categories?.size) }
+        if (categories?.isEmpty() == true) item(key = "categories-empty") { EmptyHint("Noch keine Kategorien.") }
+        item(key = "categories") {
+            SegmentedGroup(
+                categories.orEmpty(),
+                footer = { shapes -> AddRow("Kategorie hinzufügen", shapes, enabled = editsEnabled) { categoryDialog = CategoryDialogState.Add } },
+            ) { category, shapes ->
+                SegmentedListItem(
+                    onClick = { categoryDialog = CategoryDialogState.Rename(category) },
+                    shapes = shapes,
+                    enabled = editsEnabled,
+                    leadingContent = { NameAvatar(category.name) },
+                    trailingContent = { DeleteButton("Kategorie löschen", editsEnabled) { deletingCategory = category } },
+                ) {
+                    Text(category.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            items(rules.orEmpty(), key = { it.id }) { rule ->
-                ListItem(
-                    headlineContent = { Text("${rule.selectorType.label}: ${rule.selector}") },
-                    supportingContent = {
-                        Text("Konto ${accounts.firstOrNull { it.id == rule.accountId }?.name ?: "?"} · ab ${formatGermanDate(rule.startDate)}")
-                    },
-                    trailingContent = {
-                        Row {
-                            TextButton(onClick = { editing = rule }, enabled = editsEnabled) { Text("Bearbeiten") }
-                            TextButton(onClick = { deleting = rule }, enabled = editsEnabled) { Text("Löschen") }
-                        }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                Button(onClick = { adding = true }, enabled = editsEnabled && accounts.isNotEmpty()) { Text("Importregel hinzufügen") }
-            }
-            item { SectionTitle("Kategorien") }
-            if (categories?.isEmpty() == true) {
-                item { Text("Noch keine Kategorien.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            items(categories.orEmpty(), key = { "category-${it.id}" }) { category ->
-                ListItem(
-                    headlineContent = { Text(category.name) },
-                    trailingContent = {
-                        Row {
-                            TextButton(onClick = { categoryDialog = CategoryDialogState.Rename(category) }, enabled = editsEnabled) { Text("Umbenennen") }
-                            TextButton(onClick = { deletingCategory = category }, enabled = editsEnabled) { Text("Löschen") }
-                        }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
-            }
-            item {
-                Button(onClick = { categoryDialog = CategoryDialogState.Add }, enabled = editsEnabled) { Text("Kategorie hinzufügen") }
-            }
-            item { SectionTitle("Händler-Kategorien") }
-            item {
-                Text(
-                    "Gibst du einem Umsatz eine Kategorie, bekommen neue Umsätze desselben Händlers sie automatisch.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (merchantCategories?.isEmpty() == true) {
-                item { Text("Noch keine Händler-Kategorien.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            items(merchantCategories.orEmpty(), key = { "merchant-${it.merchant}" }) { entry ->
-                ListItem(
-                    headlineContent = { Text(entry.merchant) },
-                    supportingContent = { Text(categories.orEmpty().firstOrNull { it.id == entry.categoryId }?.name ?: "?") },
-                    trailingContent = {
-                        Row {
-                            TextButton(onClick = { changingMerchant = entry }, enabled = editsEnabled) { Text("Ändern") }
-                            TextButton(onClick = { removingMerchant = entry }, enabled = editsEnabled) { Text("Löschen") }
-                        }
-                    },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                )
+        }
+
+        item(key = "merchants-header") { SectionHeader("Händler-Kategorien", merchantCategories?.size) }
+        item(key = "merchants-hint") {
+            EmptyHint("Gibst du einem Umsatz eine Kategorie, bekommen neue Umsätze desselben Händlers sie automatisch.")
+        }
+        if (merchantCategories?.isEmpty() == true) item(key = "merchants-empty") { EmptyHint("Noch keine Händler-Kategorien.") }
+        item(key = "merchants") {
+            SegmentedGroup(merchantCategories.orEmpty()) { entry, shapes ->
+                SegmentedListItem(
+                    onClick = { changingMerchant = entry },
+                    shapes = shapes,
+                    enabled = editsEnabled,
+                    leadingContent = { NameAvatar(entry.merchant) },
+                    supportingContent = { CategoryTag(categoryNames[entry.categoryId] ?: "?", suggested = false) },
+                    trailingContent = { DeleteButton("Händler-Kategorie löschen", editsEnabled) { removingMerchant = entry } },
+                ) {
+                    Text(entry.merchant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
@@ -249,49 +232,38 @@ fun EinstellungenScreen(api: KontorApi) {
         )
     }
     deletingCategory?.let { category ->
-        AlertDialog(
-            onDismissRequest = { deletingCategory = null },
-            title = { Text("Kategorie „${category.name}“ löschen?") },
-            text = { Text("Zugeordnete Umsätze bleiben erhalten und sind danach ohne Kategorie.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        // The reload below shows whether it still exists.
-                        writeError(SAVE_FAILED) { layer.call { api.deleteCategory(category.id) } }
-                        layer.refreshAll()
-                        deletingCategory = null
-                    }
-                }, enabled = editsEnabled) { Text("Löschen") }
-            },
-            dismissButton = { TextButton(onClick = { deletingCategory = null }) { Text("Abbrechen") } },
+        ConfirmDeleteDialog(
+            title = "Kategorie „${category.name}“ löschen?",
+            text = "Zugeordnete Umsätze bleiben erhalten und sind danach ohne Kategorie.",
+            onDismiss = { deletingCategory = null },
+            onDelete = { api.deleteCategory(category.id) },
         )
     }
     changingMerchant?.let { entry ->
         AlertDialog(
             onDismissRequest = { changingMerchant = null; merchantError = null },
+            icon = { NameAvatar(entry.merchant, size = 56.dp) },
             title = { Text("Kategorie für ${entry.merchant}") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Gilt für neue Umsätze dieses Händlers. Bisherige Umsätze behalten ihre Kategorie.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        categories.orEmpty().forEach { category ->
-                            FilterChip(
-                                selected = category.id == entry.categoryId,
-                                onClick = {
-                                    savingMerchant = true
-                                    scope.launch {
-                                        merchantError = writeError(SAVE_FAILED) { layer.call { api.changeMerchantCategory(entry.merchant, category.id) } }
-                                        layer.refreshAll()
-                                        savingMerchant = false
-                                        if (merchantError == null) changingMerchant = null
-                                    }
-                                },
-                                enabled = editsEnabled && !savingMerchant,
-                                label = { Text(category.name) },
-                            )
-                        }
-                    }
-                    merchantError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    CategoryChips(
+                        categories.orEmpty(),
+                        entry.categoryId,
+                        { id ->
+                            if (id != null) {
+                                savingMerchant = true
+                                scope.launch {
+                                    merchantError = writeError(SAVE_FAILED) { layer.call { api.changeMerchantCategory(entry.merchant, id) } }
+                                    layer.refreshAll()
+                                    savingMerchant = false
+                                    if (merchantError == null) changingMerchant = null
+                                }
+                            }
+                        },
+                        enabled = editsEnabled && !savingMerchant,
+                    )
+                    merchantError?.let { ErrorText(it) }
                 }
             },
             confirmButton = {},
@@ -299,41 +271,151 @@ fun EinstellungenScreen(api: KontorApi) {
         )
     }
     removingMerchant?.let { entry ->
-        AlertDialog(
-            onDismissRequest = { removingMerchant = null },
-            title = { Text("Händler-Kategorie für „${entry.merchant}“ löschen?") },
-            text = { Text("Neue Umsätze dieses Händlers bekommen sie dann nicht mehr automatisch. Bisherige Umsätze behalten ihre Kategorie.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        // The reload below shows whether it still exists.
-                        writeError(SAVE_FAILED) { layer.call { api.removeMerchantCategory(entry.merchant) } }
-                        layer.refreshAll()
-                        removingMerchant = null
-                    }
-                }, enabled = editsEnabled) { Text("Löschen") }
-            },
-            dismissButton = { TextButton(onClick = { removingMerchant = null }) { Text("Abbrechen") } },
+        ConfirmDeleteDialog(
+            title = "Händler-Kategorie für „${entry.merchant}“ löschen?",
+            text = "Neue Umsätze dieses Händlers bekommen sie dann nicht mehr automatisch. Bisherige Umsätze behalten ihre Kategorie.",
+            onDismiss = { removingMerchant = null },
+            onDelete = { api.removeMerchantCategory(entry.merchant) },
         )
     }
     deleting?.let { rule ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("Importregel löschen?") },
-            text = { Text("Bereits importierte Umsätze bleiben erhalten.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    scope.launch {
-                        // The reload below shows whether it still exists.
-                        writeError(SAVE_FAILED) { layer.call { api.deleteImportRule(rule.id) } }
-                        layer.refreshAll()
-                        deleting = null
-                    }
-                }, enabled = editsEnabled) { Text("Löschen") }
-            },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Abbrechen") } },
+        ConfirmDeleteDialog(
+            title = "Importregel löschen?",
+            text = "Bereits importierte Umsätze bleiben erhalten.",
+            onDismiss = { deleting = null },
+            onDelete = { api.deleteImportRule(rule.id) },
         )
     }
+}
+
+/** The Postfach: whether it is configured and reachable, the last Abruf, and "Jetzt abrufen". */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun PostfachCard(
+    status: MailboxStatusDto?,
+    connection: MailboxConnectionDto?,
+    loadError: Boolean,
+    pulling: Boolean,
+    pullMessage: String?,
+    canPull: Boolean,
+    onPull: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val broken = loadError || connection?.ok == false
+    val headline = when {
+        loadError -> "Server nicht erreichbar"
+        status == null -> "Wird geladen …"
+        !status.configured -> "Nicht eingerichtet"
+        connection?.ok == false -> "Verbindungsfehler"
+        else -> "Verbunden"
+    }
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                ShapeIcon(
+                    MaterialShapes.Cookie9Sided.toShape(),
+                    if (broken) colors.errorContainer else colors.primaryContainer,
+                    if (broken) colors.onErrorContainer else colors.onPrimaryContainer,
+                    icon = if (broken) KontorIcons.CloudOff else KontorIcons.Mail,
+                    size = 56.dp,
+                )
+                Column {
+                    Text("Postfach", style = MaterialTheme.typography.titleLargeEmphasized)
+                    Text(headline, style = MaterialTheme.typography.labelLarge, color = if (broken) colors.error else colors.onSurfaceVariant)
+                }
+            }
+            status?.let { StatusLines(it, connection) }
+            pullMessage?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onPull, enabled = canPull, shapes = ButtonDefaults.shapes()) {
+                    if (pulling) {
+                        LoadingIndicator(Modifier.size(ButtonDefaults.IconSize), color = LocalContentColor.current)
+                    } else {
+                        Icon(KontorIcons.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    }
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text(if (pulling) "Abruf läuft …" else "Jetzt abrufen")
+                }
+                if (loadError) OutlinedButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text("Erneut versuchen") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusLines(status: MailboxStatusDto, connection: MailboxConnectionDto?) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (!status.configured) {
+            Text("Kein Postfach konfiguriert. Zugangsdaten gehören in die Server-Konfiguration.", style = MaterialTheme.typography.bodyMedium)
+            return
+        }
+        connection?.let { if (!it.ok) ErrorText("Verbindung: Fehler. ${it.error.orEmpty()}") }
+        Text(
+            status.lastPullAt?.let { "Letzter Abruf: ${formatMoment(it)}" } ?: "Noch kein Abruf.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        status.lastError?.let { ErrorText(it) }
+        if (status.lastSkippedDkim > 0) {
+            val passedFor = status.lastSkippedDomains.ifEmpty { listOf("keine Domain") }.joinToString(", ")
+            ErrorText("Beim letzten Abruf ohne DKIM-Bestätigung der Bank übersprungen: ${status.lastSkippedDkim} (DKIM bestanden für: $passedFor)")
+        }
+        if (status.reviewCount > 0) Text("Zum Prüfen: ${status.reviewCount}", style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** The last row of a group: adds an entry. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AddRow(text: String, shapes: ListItemShapes, enabled: Boolean, onClick: () -> Unit) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = shapes,
+        enabled = enabled,
+        leadingContent = {
+            ShapeIcon(MaterialShapes.Circle.toShape(), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, icon = KontorIcons.Add)
+        },
+    ) {
+        Text(text, color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun DeleteButton(description: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled) { Icon(KontorIcons.Delete, contentDescription = description) }
+}
+
+@Composable
+private fun EmptyHint(text: String) {
+    Text(text, Modifier.padding(horizontal = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Asks before deleting; on confirm runs [onDelete] and reloads, which also shows whether the entry still exists. */
+@Composable
+private fun ConfirmDeleteDialog(title: String, text: String, onDismiss: () -> Unit, onDelete: suspend () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val layer = LocalDataLayer.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(KontorIcons.Delete, contentDescription = null) },
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    writeError(SAVE_FAILED) { layer.call { onDelete() } }
+                    layer.refreshAll()
+                    onDismiss()
+                }
+            }, enabled = LocalEditsEnabled.current) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
 }
 
 private sealed interface CategoryDialogState {
@@ -368,43 +450,17 @@ private fun CategoryNameDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { Icon(KontorIcons.Label, contentDescription = null) },
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true)
+                error?.let { ErrorText(it) }
             }
         },
         confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
     )
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-}
-
-@Composable
-private fun StatusLines(status: MailboxStatusDto, connection: MailboxConnectionDto?) {
-    if (!status.configured) {
-        Text("Kein Postfach konfiguriert. Zugangsdaten gehören in die Server-Konfiguration.")
-        return
-    }
-    connection?.let {
-        if (it.ok) Text("Verbindung: in Ordnung")
-        else Text("Verbindung: Fehler. ${it.error.orEmpty()}", color = MaterialTheme.colorScheme.error)
-    }
-    Text(status.lastPullAt?.let { "Letzter Abruf: ${formatMoment(it)}" } ?: "Noch kein Abruf.")
-    status.lastError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    if (status.lastSkippedDkim > 0) {
-        val passedFor = status.lastSkippedDomains.ifEmpty { listOf("keine Domain") }.joinToString(", ")
-        Text(
-            "Beim letzten Abruf ohne DKIM-Bestätigung der Bank übersprungen: ${status.lastSkippedDkim} (DKIM bestanden für: $passedFor)",
-            color = MaterialTheme.colorScheme.error,
-        )
-    }
-    if (status.reviewCount > 0) Text("Zum Prüfen: ${status.reviewCount}")
 }
 
 private fun formatMoment(instant: Instant): String {
@@ -419,6 +475,7 @@ private fun describe(result: PullResultDto): String {
     return "Abruf beendet: " + parts.joinToString(", ") + "."
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ImportRuleDialog(
     accounts: List<AccountDto>,
@@ -450,34 +507,32 @@ private fun ImportRuleDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { Icon(KontorIcons.Mail, contentDescription = null) },
         title = { Text(if (initial == null) "Neue Importregel" else "Importregel bearbeiten") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SelectorType.entries.forEach { option ->
-                        FilterChip(selected = type == option, onClick = { type = option }, label = { Text(option.label) })
-                    }
-                }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                ConnectedChoice(
+                    SelectorType.entries.map { Choice(it, it.label, if (it == SelectorType.LABEL) KontorIcons.Label else KontorIcons.Mail) },
+                    selected = type,
+                    onSelect = { type = it },
+                )
                 OutlinedTextField(
                     selector,
                     { selector = it },
+                    Modifier.fillMaxWidth(),
                     label = { Text(if (type == SelectorType.LABEL) "Name des Labels" else "Absender-Adresse") },
                     singleLine = true,
                 )
-                Text("Konto")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    accounts.forEach { account ->
-                        FilterChip(selected = accountId == account.id, onClick = { accountId = account.id }, label = { Text(account.name) })
-                    }
-                }
+                AccountChoice(accounts, accountId, { accountId = it })
                 OutlinedTextField(
                     startDate,
                     { startDate = it },
+                    Modifier.fillMaxWidth(),
                     label = { Text("Abrufen ab") },
                     supportingText = { Text("TT.MM.JJJJ") },
                     singleLine = true,
                 )
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                error?.let { ErrorText(it) }
             }
         },
         confirmButton = { TextButton(onClick = ::submit, enabled = LocalEditsEnabled.current) { Text("Speichern") } },

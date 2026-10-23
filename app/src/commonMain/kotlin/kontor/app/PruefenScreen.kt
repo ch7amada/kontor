@@ -1,33 +1,39 @@
 package kontor.app
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedListItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,13 +42,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kontor.shared.AccountDto
-import kontor.shared.DataState
 import kontor.shared.CategoryDto
+import kontor.shared.DATE_HINT
+import kontor.shared.DataState
 import kontor.shared.Destination
 import kontor.shared.Direction
 import kontor.shared.ResolveEmailRequest
@@ -50,11 +58,9 @@ import kontor.shared.ResolveTransactionRequest
 import kontor.shared.ReviewEmailDto
 import kontor.shared.StatusDto
 import kontor.shared.TransactionDto
-import kontor.shared.formatEuro
-import kontor.shared.formatGermanDate
-import kontor.shared.DATE_HINT
 import kontor.shared.UmsatzFormCheck
 import kontor.shared.checkUmsatzForm
+import kontor.shared.formatGermanDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
@@ -64,13 +70,14 @@ import kotlinx.serialization.builtins.ListSerializer
 /**
  * Prüfen: everything waiting for the owner's decision. Two sections: the emails Kontor could not read, and the Umsätze
  * whose Kategorie is still an unconfirmed Vorschlag. The navigation badge counts only the emails (see the README).
+ * With nothing waiting it shows one "Alles erledigt" state instead of two empty sections.
  *
  * Everything is read through the offline read cache (see [DataLayer]); handling an email or confirming a Vorschlag is
  * disabled while the server is unreachable. [DataLayer.refreshAll] after a write also refreshes the badge in the shell.
  */
 private const val ACTION_FAILED = "Das hat nicht geklappt. Server erreichbar?"
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun PruefenScreen(api: KontorApi) {
     val scope = rememberCoroutineScope()
@@ -82,6 +89,7 @@ fun PruefenScreen(api: KontorApi) {
     val vorschlaege = suggestionsState.valueOrNull.orEmpty()
     val suggestionStatus = statusResource.state.valueOrNull
     val categories = rememberResource("api/categories", ListSerializer(CategoryDto.serializer())).state.valueOrNull.orEmpty()
+    val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
     var changing by remember { mutableStateOf<TransactionDto?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var resolving by remember { mutableStateOf<ReviewEmailDto?>(null) }
@@ -108,69 +116,86 @@ fun PruefenScreen(api: KontorApi) {
         }
     }
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        contentWindowInsets = WindowInsets(0),
-        topBar = { LargeFlexibleTopAppBar(title = { Text(Destination.PRUEFEN.label) }, scrollBehavior = scrollBehavior) },
-    ) { padding ->
-        LazyColumn(
-            Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Both sections stale together while offline; one marker is enough.
-            item { OfflineMarker(if (emailsState is DataState.Stale) emailsState else suggestionsState) }
-            item {
-                Text(
-                    "Nicht lesbare E-Mails" + if (emails.isEmpty()) "" else " (${emails.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
+    val loading = emailsState is DataState.Loading && emails.isEmpty() || suggestionsState is DataState.Loading && vorschlaege.isEmpty()
+    val suggestionsBusy = pendingCount > 0 || suggestionStatus?.suggestionsError != null
+    val allDone = !loading && emailsState !is DataState.Unavailable && emails.isEmpty() && vorschlaege.isEmpty() && !suggestionsBusy
+
+    KontorScreen(title = Destination.PRUEFEN.label) {
+        // Both sections stale together while offline; one marker is enough.
+        item(key = "offline") { OfflineMarker(if (emailsState is DataState.Stale) emailsState else suggestionsState) }
+        actionError?.let { item(key = "error") { ErrorText(it) } }
+        when {
+            emailsState is DataState.Unavailable && emails.isEmpty() -> item(key = "state") {
+                UnavailableBlock(onRetry = { scope.launch { emailsResource.refresh(); suggestionsResource.refresh() } })
+            }
+            loading -> item(key = "state") { LoadingBlock() }
+            allDone -> item(key = "state") {
+                StatusBlock(
+                    icon = KontorIcons.Check,
+                    title = "Alles erledigt",
+                    text = "Keine E-Mails und keine Vorschläge warten auf dich.",
+                    shape = MaterialShapes.Sunny,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
             }
-            if (emailsState is DataState.Unavailable) {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Server nicht erreichbar.", color = MaterialTheme.colorScheme.error)
-                        Button(onClick = { scope.launch { emailsResource.refresh() } }) { Text("Erneut versuchen") }
-                    }
-                }
-            } else if (emails.isEmpty() && emailsState !is DataState.Loading) {
-                item { Text("Keine nicht lesbaren E-Mails.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            actionError?.let { item { Text(it, color = MaterialTheme.colorScheme.error) } }
+        }
+        if (emails.isNotEmpty()) {
+            item(key = "emails-header") { SectionHeader("Nicht lesbare E-Mails", emails.size) }
             items(emails, key = { "email-${it.id}" }) { email ->
-                ReviewEmailCard(email, onResolve = { resolving = email }, onDismiss = { dismissing = email })
+                ReviewEmailCard(email, Modifier.animateItem(), onResolve = { resolving = email }, onDismiss = { dismissing = email })
             }
-            item {
-                Text(
-                    "Vorschläge" + if (vorschlaege.isEmpty()) "" else " (${vorschlaege.size})",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-            suggestionStatus?.let { status ->
-                if (status.suggestionsPending > 0) {
-                    item {
+        }
+        if (vorschlaege.isNotEmpty() || suggestionsBusy) {
+            item(key = "suggestions-header") { SectionHeader("Vorschläge", vorschlaege.size) }
+        }
+        suggestionStatus?.let { status ->
+            if (status.suggestionsPending > 0) {
+                item(key = "pending") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LoadingIndicator(Modifier.size(32.dp))
                         Text(
                             "Noch ${status.suggestionsPending} ${if (status.suggestionsPending == 1) "Händler wird" else "Händler werden"} kategorisiert.",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                status.suggestionsError?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
             }
-            if (suggestionsState is DataState.Loaded && vorschlaege.isEmpty()) {
-                item { Text("Keine offenen Vorschläge.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            }
-            items(vorschlaege, key = { "tx-${it.id}" }) { tx ->
-                VorschlagCard(
-                    tx = tx,
-                    categoryName = categories.firstOrNull { it.id == tx.categoryId }?.name ?: "Ohne Kategorie",
-                    onConfirm = { tx.categoryId?.let { confirm(tx, it) } },
-                    onChange = { changing = tx },
-                )
+            status.suggestionsError?.let { error -> item(key = "suggestions-error") { ErrorText(error) } }
+        }
+        if (vorschlaege.isNotEmpty()) {
+            item(key = "suggestions") {
+                SegmentedGroup(vorschlaege, Modifier.animateItem()) { tx, shapes ->
+                    SegmentedListItem(
+                        onClick = { changing = tx },
+                        shapes = shapes,
+                        enabled = editsEnabled,
+                        leadingContent = { NameAvatar(tx.merchant) },
+                        supportingContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(formatGermanDate(tx.date))
+                                CategoryTag(tx.categoryId?.let { categoryNames[it] }, suggested = true)
+                            }
+                        },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                AmountText(tx.amountCents, tx.direction)
+                                IconButton(onClick = { changing = tx }, enabled = editsEnabled) {
+                                    Icon(KontorIcons.Edit, contentDescription = "Kategorie ändern")
+                                }
+                                FilledIconButton(
+                                    onClick = { tx.categoryId?.let { confirm(tx, it) } },
+                                    enabled = editsEnabled && tx.categoryId != null,
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(KontorIcons.Check, contentDescription = "Vorschlag bestätigen")
+                                }
+                            }
+                        },
+                    ) {
+                        Text(tx.merchant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
             }
         }
     }
@@ -178,20 +203,12 @@ fun PruefenScreen(api: KontorApi) {
     changing?.let { tx ->
         AlertDialog(
             onDismissRequest = { changing = null },
+            icon = { NameAvatar(tx.merchant, size = 56.dp) },
             title = { Text("Kategorie für ${tx.merchant}") },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Gilt für alle Umsätze dieses Händlers.")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        categories.forEach { category ->
-                            FilterChip(
-                                selected = category.id == tx.categoryId,
-                                onClick = { changing = null; confirm(tx, category.id) },
-                                enabled = editsEnabled,
-                                label = { Text(category.name) },
-                            )
-                        }
-                    }
+                    CategoryChips(categories, tx.categoryId, { id -> id?.let { changing = null; confirm(tx, it) } }, enabled = editsEnabled)
                 }
             },
             confirmButton = {},
@@ -214,6 +231,7 @@ fun PruefenScreen(api: KontorApi) {
     dismissing?.let { email ->
         AlertDialog(
             onDismissRequest = { dismissing = null },
+            icon = { Icon(KontorIcons.Delete, contentDescription = null) },
             title = { Text("Kein Umsatz?") },
             text = { Text("Die E-Mail wird nicht mehr angezeigt und nie wieder importiert.") },
             confirmButton = {
@@ -230,45 +248,51 @@ fun PruefenScreen(api: KontorApi) {
     }
 }
 
+/** An email Kontor could not read: subject, arrival, the raw text (collapsed to a few lines) and the two decisions. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
-private fun ReviewEmailCard(email: ReviewEmailDto, onResolve: () -> Unit, onDismiss: () -> Unit) {
+private fun ReviewEmailCard(email: ReviewEmailDto, modifier: Modifier = Modifier, onResolve: () -> Unit, onDismiss: () -> Unit) {
     val editsEnabled = LocalEditsEnabled.current
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(email.subject ?: "(ohne Betreff)", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Eingegangen am ${formatGermanDate(email.receivedAt.toLocalDateTime(TimeZone.currentSystemDefault()).date)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(email.text, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onResolve, enabled = editsEnabled) { Text("Umsätze erfassen") }
-                OutlinedButton(onClick = onDismiss, enabled = editsEnabled) { Text("Kein Umsatz") }
+    val colors = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    Card(
+        modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.extraLarge,
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                ShapeIcon(MaterialShapes.Cookie6Sided.toShape(), colors.secondaryContainer, colors.onSecondaryContainer, icon = KontorIcons.Mail, size = 48.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(email.subject ?: "(ohne Betreff)", style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "Eingegangen am ${formatGermanDate(email.receivedAt.toLocalDateTime(TimeZone.currentSystemDefault()).date)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
-        }
-    }
-}
-
-/** One Umsatz whose Kategorie is only a Vorschlag: "Bestätigen" keeps it, "Ändern" picks another. */
-@Composable
-private fun VorschlagCard(tx: TransactionDto, categoryName: String, onConfirm: () -> Unit, onChange: () -> Unit) {
-    val editsEnabled = LocalEditsEnabled.current
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(tx.merchant, style = MaterialTheme.typography.titleMedium)
-                Text(formatEuro(tx.amountCents), style = MaterialTheme.typography.titleMedium)
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHighest) {
+                Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) {
+                    Text(
+                        email.text,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = if (expanded) Int.MAX_VALUE else 8,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.align(Alignment.End)) {
+                        Text(if (expanded) "Weniger anzeigen" else "Ganze E-Mail anzeigen")
+                    }
+                }
             }
-            Text(
-                formatGermanDate(tx.date),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text("Vorschlag: $categoryName")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onConfirm, enabled = editsEnabled) { Text("Bestätigen") }
-                OutlinedButton(onClick = onChange, enabled = editsEnabled) { Text("Ändern") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onResolve, enabled = editsEnabled, shapes = ButtonDefaults.shapes()) {
+                    Icon(KontorIcons.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Umsätze erfassen")
+                }
+                OutlinedButton(onClick = onDismiss, enabled = editsEnabled, shapes = ButtonDefaults.shapes()) { Text("Kein Umsatz") }
             }
         }
     }
@@ -284,6 +308,7 @@ private class UmsatzDraft(date: String) {
     var originalCurrency by mutableStateOf("")
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ResolveDialog(
     email: ReviewEmailDto,
@@ -319,29 +344,37 @@ private fun ResolveDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        icon = { Icon(KontorIcons.Mail, contentDescription = null) },
         title = { Text("Umsätze erfassen") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Konto")
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    accounts.forEach { account ->
-                        FilterChip(selected = accountId == account.id, onClick = { accountId = account.id }, label = { Text(account.name) })
-                    }
-                }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AccountChoice(accounts, accountId, { accountId = it })
                 drafts.forEachIndexed { index, draft ->
-                    Text("Umsatz ${index + 1}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = draft.direction == Direction.OUT, onClick = { draft.direction = Direction.OUT }, label = { Text("Ausgabe") })
-                        FilterChip(selected = draft.direction == Direction.IN, onClick = { draft.direction = Direction.IN }, label = { Text("Einnahme") })
+                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Umsatz ${index + 1}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized)
+                                if (drafts.size > 1) {
+                                    IconButton(onClick = { drafts.removeAt(index) }) { Icon(KontorIcons.Close, contentDescription = "Umsatz ${index + 1} entfernen") }
+                                }
+                            }
+                            DirectionChoice(draft.direction, { draft.direction = it })
+                            OutlinedTextField(draft.merchant, { draft.merchant = it }, Modifier.fillMaxWidth(), label = { Text("Händler") }, singleLine = true)
+                            AmountField(draft.amount, { draft.amount = it })
+                            OutlinedTextField(
+                                draft.date, { draft.date = it }, Modifier.fillMaxWidth(), label = { Text("Datum") },
+                                supportingText = { Text(DATE_HINT) }, singleLine = true,
+                            )
+                            OriginalAmountFields(draft.originalAmount, { draft.originalAmount = it }, draft.originalCurrency, { draft.originalCurrency = it })
+                        }
                     }
-                    OutlinedTextField(draft.merchant, { draft.merchant = it }, label = { Text("Händler") }, singleLine = true)
-                    OutlinedTextField(draft.amount, { draft.amount = it }, label = { Text("Betrag (EUR)") }, singleLine = true)
-                    OutlinedTextField(draft.date, { draft.date = it }, label = { Text("Datum") }, supportingText = { Text(DATE_HINT) }, singleLine = true)
-                    OriginalAmountFields(draft.originalAmount, { draft.originalAmount = it }, draft.originalCurrency, { draft.originalCurrency = it })
-                    if (drafts.size > 1) TextButton(onClick = { drafts.removeAt(index) }) { Text("Entfernen") }
                 }
-                TextButton(onClick = { drafts += UmsatzDraft(receivedOn) }) { Text("Weiteren Umsatz hinzufügen") }
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                OutlinedButton(onClick = { drafts += UmsatzDraft(receivedOn) }, shapes = ButtonDefaults.shapes()) {
+                    Icon(KontorIcons.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Weiteren Umsatz hinzufügen")
+                }
+                error?.let { ErrorText(it) }
             }
         },
         confirmButton = { TextButton(onClick = ::submit, enabled = !saving && LocalEditsEnabled.current) { Text("Speichern") } },
