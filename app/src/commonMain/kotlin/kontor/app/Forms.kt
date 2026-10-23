@@ -16,7 +16,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -91,7 +90,8 @@ fun UmsatzFormCheck.Invalid?.without(field: UmsatzFormField): UmsatzFormCheck.In
 
 /**
  * An outlined text field that shows its own validation [error] (error outline, the message below it) in place of the
- * [hint]. [isError] alone marks the field when its message is shown elsewhere.
+ * [hint]. [isError] alone marks the field when its message is shown elsewhere. The text is bodyLarge, the M3 input
+ * size, not the smaller text style a dialog provides around it.
  */
 @Composable
 fun FormField(
@@ -108,7 +108,7 @@ fun FormField(
     singleLine: Boolean = true,
     trailingIcon: (@Composable () -> Unit)? = null,
     suffix: (@Composable () -> Unit)? = null,
-    textStyle: TextStyle = LocalTextStyle.current,
+    textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
 ) {
     OutlinedTextField(
         value,
