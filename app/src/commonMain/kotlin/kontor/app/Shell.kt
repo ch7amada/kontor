@@ -72,12 +72,14 @@ private val Destination.icon: ImageVector
  * The navigation frame, adapted to the window width on both platforms: a short bottom bar on phones and narrow
  * browser windows, an expandable rail from medium width on.
  *
+ * @param serverUrl the server in use, shown in Einstellungen next to [onChangeServer] (null where it cannot change).
  * @param onNavController receives the controller once, so the web host can bind it to the browser history.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Shell(
     api: KontorApi,
+    serverUrl: String,
     onChangeServer: (() -> Unit)?,
     onNavController: suspend (NavHostController) -> Unit = {},
 ) {
@@ -172,7 +174,7 @@ fun Shell(
                     composable(Destination.UEBERSICHT.route) { UebersichtScreen(api, onChangeServer, onOpenPruefen = { open(Destination.PRUEFEN) }) }
                     composable(Destination.UMSAETZE.route) { UmsaetzeScreen(api, onChangeServer) }
                     composable(Destination.PRUEFEN.route) { PruefenScreen(api) }
-                    composable(Destination.EINSTELLUNGEN.route) { EinstellungenScreen(api) }
+                    composable(Destination.EINSTELLUNGEN.route) { EinstellungenScreen(api, serverUrl, onChangeServer) }
                 }
                 // After the NavHost, so the graph exists when the host binds the controller (the Scaffold content is composed later).
                 LaunchedEffect(navController) { onNavController(navController) }

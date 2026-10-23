@@ -76,10 +76,13 @@ private val SelectorType.label: String
         SelectorType.SENDER -> "Absender"
     }
 
-/** Einstellungen: the Postfach (status, "Jetzt abrufen"), the Importregeln, the Kategorien and the Händler-Kategorien. */
+/**
+ * Einstellungen: the Postfach (status, "Jetzt abrufen"), the Importregeln, the Kategorien, the Händler-Kategorien and,
+ * where it can change ([onChangeServer] is not null, i.e. Android), the server address.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun EinstellungenScreen(api: KontorApi) {
+fun EinstellungenScreen(api: KontorApi, serverUrl: String, onChangeServer: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
     val layer = LocalDataLayer.current
     val editsEnabled = LocalEditsEnabled.current
@@ -206,6 +209,33 @@ fun EinstellungenScreen(api: KontorApi) {
                     trailingContent = { DeleteButton("Händler-Kategorie löschen", editsEnabled) { removingMerchant = entry } },
                 ) {
                     Text(entry.merchant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+
+        if (onChangeServer != null) {
+            item(key = "server-header") { SectionHeader("Server") }
+            item(key = "server") {
+                // Not gated on LocalEditsEnabled: a wrong or moved address is exactly when it is needed.
+                SegmentedGroup(listOf(serverUrl)) { url, shapes ->
+                    SegmentedListItem(
+                        onClick = onChangeServer,
+                        shapes = shapes,
+                        colors = groupRowColors(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        leadingContent = {
+                            ShapeIcon(
+                                MaterialShapes.Cookie6Sided.toShape(),
+                                MaterialTheme.colorScheme.secondaryContainer,
+                                MaterialTheme.colorScheme.onSecondaryContainer,
+                                icon = KontorIcons.Dns,
+                            )
+                        },
+                        supportingContent = { Text(url, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingContent = { Icon(KontorIcons.ChevronRight, contentDescription = null) },
+                    ) {
+                        Text("Server-Adresse ändern")
+                    }
                 }
             }
         }
