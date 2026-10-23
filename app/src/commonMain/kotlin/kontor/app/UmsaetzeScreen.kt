@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +49,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.disabled
@@ -83,7 +86,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlin.math.abs
 import kotlin.time.Clock
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     val scope = rememberCoroutineScope()
@@ -124,6 +127,8 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
     LaunchedEffect(transactions) { knownMonths = knownMonths + transactions.map { monthKey(it.date) } }
     // Edits make no sense offline: close the menu if the server goes away while it is open.
     LaunchedEffect(editsEnabled) { if (!editsEnabled) menuExpanded = false }
+    // Back (Android) and Escape (web) close the open menu instead of leaving Umsätze.
+    BackHandler(enabled = menuExpanded) { menuExpanded = false }
 
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val days = remember(transactions) { groupByDay(transactions) }
@@ -143,7 +148,11 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                             onCheckedChange = { if (editsEnabled) menuExpanded = it },
                             modifier = if (editsEnabled) Modifier else Modifier.alpha(0.38f).semantics { disabled() },
                         ) {
-                            Icon(if (checkedProgress > 0.5f) KontorIcons.Close else KontorIcons.Add, contentDescription = "Neuer Umsatz")
+                            Icon(
+                                if (checkedProgress > 0.5f) KontorIcons.Close else KontorIcons.Add,
+                                contentDescription = "Neuer Umsatz",
+                                modifier = Modifier.animateIcon({ checkedProgress }),
+                            )
                         }
                     },
                 ) {
@@ -231,16 +240,23 @@ fun UmsaetzeScreen(api: KontorApi, onChangeServer: (() -> Unit)?) {
                     SegmentedListItem(
                         onClick = { editing = tx },
                         shapes = shapes,
+                        colors = groupRowColors(),
+                        verticalAlignment = Alignment.CenterVertically,
                         leadingContent = { NameAvatar(tx.merchant) },
                         supportingContent = {
+                            // One line: the Kategorie as plain text when it is settled; as a tag only when it needs
+                            // attention (a Vorschlag, or none yet).
+                            val categoryName = tx.categoryId?.let { categoryNames[it] }
+                            val settled = categoryName != null && !tx.suggested
                             val details = listOfNotNull(
+                                categoryName.takeIf { settled },
                                 accountNames[tx.accountId],
                                 tx.originalAmount?.let { "Original ${formatOriginalAmount(it)}" },
                                 tx.note,
                             ).joinToString(" · ")
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (details.isNotEmpty()) Text(details, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                CategoryTag(tx.categoryId?.let { categoryNames[it] }, suggested = tx.suggested)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (!settled) CategoryTag(categoryName, suggested = tx.suggested)
+                                Text(details, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         },
                         trailingContent = { AmountText(tx.amountCents, tx.direction) },
@@ -314,7 +330,8 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 @Composable
 private fun DayHeader(label: String, netCents: Long) {
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp),
+        // End padding matches the list items' trailing inset, so the day sum lines up with the row amounts.
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary)

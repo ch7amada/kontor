@@ -144,6 +144,7 @@ fun EinstellungenScreen(api: KontorApi) {
                 SegmentedListItem(
                     onClick = { editing = rule },
                     shapes = shapes,
+                    colors = groupRowColors(),
                     enabled = editsEnabled,
                     leadingContent = {
                         ShapeIcon(
@@ -172,6 +173,7 @@ fun EinstellungenScreen(api: KontorApi) {
                 SegmentedListItem(
                     onClick = { categoryDialog = CategoryDialogState.Rename(category) },
                     shapes = shapes,
+                    colors = groupRowColors(),
                     enabled = editsEnabled,
                     leadingContent = { NameAvatar(category.name) },
                     trailingContent = { DeleteButton("Kategorie löschen", editsEnabled) { deletingCategory = category } },
@@ -191,6 +193,7 @@ fun EinstellungenScreen(api: KontorApi) {
                 SegmentedListItem(
                     onClick = { changingMerchant = entry },
                     shapes = shapes,
+                    colors = groupRowColors(),
                     enabled = editsEnabled,
                     leadingContent = { NameAvatar(entry.merchant) },
                     supportingContent = { CategoryTag(categoryNames[entry.categoryId] ?: "?", suggested = false) },
@@ -376,6 +379,7 @@ private fun AddRow(text: String, shapes: ListItemShapes, enabled: Boolean, onCli
     SegmentedListItem(
         onClick = onClick,
         shapes = shapes,
+        colors = groupRowColors(),
         enabled = enabled,
         leadingContent = {
             ShapeIcon(MaterialShapes.Circle.toShape(), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, icon = KontorIcons.Add)
@@ -387,7 +391,9 @@ private fun AddRow(text: String, shapes: ListItemShapes, enabled: Boolean, onCli
 
 @Composable
 private fun DeleteButton(description: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(onClick = onClick, enabled = enabled) { Icon(KontorIcons.Delete, contentDescription = description) }
+    IconButton(onClick = onClick, enabled = enabled) {
+        Icon(KontorIcons.DeleteOutline, contentDescription = description, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable

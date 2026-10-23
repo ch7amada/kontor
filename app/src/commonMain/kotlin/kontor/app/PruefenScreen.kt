@@ -169,6 +169,7 @@ fun PruefenScreen(api: KontorApi) {
                     SegmentedListItem(
                         onClick = { changing = tx },
                         shapes = shapes,
+                        colors = groupRowColors(),
                         enabled = editsEnabled,
                         leadingContent = { NameAvatar(tx.merchant) },
                         supportingContent = {

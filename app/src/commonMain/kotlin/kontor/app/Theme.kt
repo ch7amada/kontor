@@ -16,8 +16,8 @@ val KontorSeedColor = Color(0xFF4F5BD5)
 
 /**
  * Material 3 Expressive theme following the system light/dark setting (prefers-color-scheme on the web).
- * The palette follows the 2025 color spec in the Expressive style, which gives secondary and tertiary their own
- * lively hues next to the indigo primary.
+ * The palette is the Vibrant style (a saturated indigo with lavender and violet accents) on the 2021 color spec:
+ * the 2025 spec's dark scheme pairs light containers with light content colors here, which breaks contrast.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -26,8 +26,8 @@ fun KontorTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
         dynamicColorScheme(
             seedColor = KontorSeedColor,
             isDark = darkTheme,
-            style = PaletteStyle.Expressive,
-            specVersion = ColorSpec.SpecVersion.SPEC_2025,
+            style = PaletteStyle.Vibrant,
+            specVersion = ColorSpec.SpecVersion.SPEC_2021,
         )
     }
     MaterialExpressiveTheme(

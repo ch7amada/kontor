@@ -16,7 +16,6 @@ fun main() {
         App(
             serverUrl = window.location.origin,
             cacheStore = LocalStorageCacheStore(),
-            navigationStyle = NavigationStyle.Rail,
             onNavController = { it.bindToBrowserNavigation() },
         )
     }

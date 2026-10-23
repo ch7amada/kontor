@@ -26,6 +26,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialShapes
@@ -80,11 +81,17 @@ fun KontorScreen(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         contentWindowInsets = WindowInsets(0),
         topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text(title) },
-                subtitle = subtitle?.let { { Text(it) } },
-                scrollBehavior = scrollBehavior,
-            )
+            // Centered in the same max width as the content, so the title lines up with the column on wide windows.
+            // The bar keeps the surface color when scrolled, so its narrower width never shows as a band.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                LargeFlexibleTopAppBar(
+                    title = { Text(title) },
+                    modifier = Modifier.widthIn(max = ContentMaxWidth),
+                    subtitle = subtitle?.let { { Text(it) } },
+                    colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+                    scrollBehavior = scrollBehavior,
+                )
+            }
         },
         floatingActionButton = floatingActionButton,
     ) { padding ->
@@ -221,8 +228,16 @@ fun <T> ConnectedChoice(
 }
 
 /**
+ * The colors of a row in a [SegmentedGroup]: a tonal container, so the group reads as one shape on the surface
+ * (the default segmented container is the surface itself, meant for lists on a container background).
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun groupRowColors(): ListItemColors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+
+/**
  * Rows that read as one rounded group (Expressive segmented list): small gaps between them, large corners only at the
- * group's ends. [footer] is an optional last row (e.g. "add"), shaped as part of the group.
+ * group's ends. [footer] is an optional last row (e.g. "add"), shaped as part of the group. Rows use [groupRowColors].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

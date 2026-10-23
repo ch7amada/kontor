@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -153,12 +154,16 @@ private fun KontostandCard(overview: OverviewDto) {
         colors = CardDefaults.cardColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
     ) {
         Box {
-            // Decoration only: a big, slightly turned cookie bleeding off the top-right corner.
-            Box(
-                Modifier.align(Alignment.TopEnd).offset(x = 56.dp, y = (-48).dp).size(220.dp).rotate(18f)
-                    .clearAndSetSemantics { },
-            ) {
-                ShapeIcon(MaterialShapes.Cookie12Sided.toShape(), colors.primary.copy(alpha = 0.12f), colors.primary, size = 220.dp)
+            // Decoration only: a big, slightly turned cookie centered on the top-right corner, so a quarter of it shows.
+            // It fills the card's size without adding to it, so the card is only as tall as its text.
+            Box(Modifier.matchParentSize().clearAndSetSemantics { }) {
+                ShapeIcon(
+                    MaterialShapes.Cookie12Sided.toShape(),
+                    colors.primary.copy(alpha = 0.14f),
+                    colors.primary,
+                    Modifier.align(Alignment.TopEnd).wrapContentSize(Alignment.TopEnd, unbounded = true).offset(x = 120.dp, y = (-120).dp).rotate(18f),
+                    size = 240.dp,
+                )
             }
             Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

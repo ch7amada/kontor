@@ -147,14 +147,19 @@ private fun CategoryBar(category: CategorySpendingDto, fraction: Float, totalCen
             NameAvatar(category.name, Modifier.clearAndSetSemantics { }, size = 36.dp)
         }
         Column(Modifier.weight(1f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                Text(category.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Name, share and amount sit on one baseline.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    category.name, Modifier.weight(1f).alignByBaseline(), style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     "${sharePercent(category.spentCents, totalCents)} %",
-                    style = MaterialTheme.typography.labelMedium,
+                    Modifier.alignByBaseline(),
+                    style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Text(formatEuro(category.spentCents), style = MaterialTheme.typography.titleSmallEmphasized)
+                Text(formatEuro(category.spentCents), Modifier.alignByBaseline(), style = MaterialTheme.typography.titleSmallEmphasized)
             }
             Box(Modifier.fillMaxWidth().height(12.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)) {
                 Box(Modifier.fillMaxWidth(animated).fillMaxHeight().background(fill, CircleShape))

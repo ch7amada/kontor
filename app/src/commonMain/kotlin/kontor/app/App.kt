@@ -37,7 +37,6 @@ import kontor.shared.InMemoryCacheStore
  * @param onServerUrlChosen called with the entered URL so the host can remember it; null where the
  *   server URL is fixed (web), which also hides the option to change it.
  * @param cacheStore where the offline read cache lives (a file directory on Android, `localStorage` on the web).
- * @param navigationStyle bottom bar on Android, rail on the web.
  * @param onNavController hands the navigation controller to the host (the web binds it to the browser history).
  */
 @Composable
@@ -45,7 +44,6 @@ fun App(
     serverUrl: String?,
     onServerUrlChosen: ((String) -> Unit)? = null,
     cacheStore: CacheStore = InMemoryCacheStore(),
-    navigationStyle: NavigationStyle = NavigationStyle.Bar,
     onNavController: suspend (NavHostController) -> Unit = {},
 ) {
     KontorTheme {
@@ -59,7 +57,6 @@ fun App(
                 CompositionLocalProvider(LocalDataLayer provides dataLayer, LocalEditsEnabled provides dataLayer.online) {
                     Shell(
                         api = api,
-                        navigationStyle = navigationStyle,
                         onChangeServer = onServerUrlChosen?.let { choose -> { choose("") } },
                         onNavController = onNavController,
                     )

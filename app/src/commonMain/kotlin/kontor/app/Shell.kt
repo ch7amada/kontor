@@ -41,8 +41,11 @@ import kontor.shared.Destination
 import kontor.shared.StatusDto
 import kotlinx.coroutines.launch
 
-/** How the four [Destination]s are offered: a bottom bar on Android, a rail on the web. */
-enum class NavigationStyle { Bar, Rail }
+/** Below this window width (compact) the destinations sit in a bottom bar; from it on (medium and up) in a rail. */
+private val RailMinWidth = 600.dp
+
+/** From this window width on (expanded) the rail starts expanded, with labels beside the icons. */
+private val ExpandedRailMinWidth = 1000.dp
 
 /** The German wording from the GLOSSARY.md table (plus the two screens that are not glossary terms). */
 val Destination.label: String
@@ -62,13 +65,15 @@ private val Destination.icon: ImageVector
     }
 
 /**
+ * The navigation frame, adapted to the window width on both platforms: a short bottom bar on phones and narrow
+ * browser windows, an expandable rail from medium width on.
+ *
  * @param onNavController receives the controller once, so the web host can bind it to the browser history.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun Shell(
     api: KontorApi,
-    navigationStyle: NavigationStyle,
     onChangeServer: (() -> Unit)?,
     onNavController: suspend (NavHostController) -> Unit = {},
 ) {
@@ -99,43 +104,43 @@ fun Shell(
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (navigationStyle == NavigationStyle.Bar) {
-                ShortNavigationBar {
-                    Destination.entries.forEach { destination ->
-                        ShortNavigationBarItem(
-                            selected = destination == current,
-                            onClick = { open(destination) },
-                            icon = { NavIcon(destination) },
-                            label = { Text(destination.label) },
-                        )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= RailMinWidth
+        val railState = rememberWideNavigationRailState(
+            if (maxWidth >= ExpandedRailMinWidth) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
+        )
+        val railScope = rememberCoroutineScope()
+        val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+        Scaffold(
+            contentWindowInsets = WindowInsets(0),
+            bottomBar = {
+                if (!useRail) {
+                    ShortNavigationBar {
+                        Destination.entries.forEach { destination ->
+                            ShortNavigationBarItem(
+                                selected = destination == current,
+                                onClick = { open(destination) },
+                                icon = { NavIcon(destination) },
+                                label = { Text(destination.label) },
+                            )
+                        }
                     }
                 }
-            }
-        },
-    ) { padding ->
-        Row(Modifier.fillMaxSize().padding(padding)) {
-            if (navigationStyle == NavigationStyle.Rail) {
-                // Wide windows start with the rail expanded (labels beside the icons); the menu button toggles it.
-                BoxWithConstraints {
-                    val railState = rememberWideNavigationRailState(
-                        if (maxWidth >= 1000.dp) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
-                    )
-                    val railScope = rememberCoroutineScope()
-                    val expanded = railState.targetValue == WideNavigationRailValue.Expanded
+            },
+        ) { padding ->
+            Row(Modifier.fillMaxSize().padding(padding)) {
+                if (useRail) {
                     WideNavigationRail(
                         state = railState,
                         header = {
                             Column(Modifier.padding(start = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 IconButton(onClick = { railScope.launch { railState.toggle() } }) {
                                     Icon(
-                                        if (expanded) KontorIcons.MenuOpen else KontorIcons.Menu,
-                                        contentDescription = if (expanded) "Navigation einklappen" else "Navigation ausklappen",
+                                        if (railExpanded) KontorIcons.MenuOpen else KontorIcons.Menu,
+                                        contentDescription = if (railExpanded) "Navigation einklappen" else "Navigation ausklappen",
                                     )
                                 }
-                                KontorBrand(showName = expanded)
+                                KontorBrand(showName = railExpanded)
                             }
                         },
                     ) {
@@ -145,20 +150,20 @@ fun Shell(
                                 onClick = { open(destination) },
                                 icon = { NavIcon(destination) },
                                 label = { Text(destination.label) },
-                                railExpanded = expanded,
+                                railExpanded = railExpanded,
                             )
                         }
                     }
                 }
+                NavHost(navController, startDestination = Destination.UEBERSICHT.route, modifier = Modifier.weight(1f)) {
+                    composable(Destination.UEBERSICHT.route) { UebersichtScreen(api, onChangeServer, onOpenPruefen = { open(Destination.PRUEFEN) }) }
+                    composable(Destination.UMSAETZE.route) { UmsaetzeScreen(api, onChangeServer) }
+                    composable(Destination.PRUEFEN.route) { PruefenScreen(api) }
+                    composable(Destination.EINSTELLUNGEN.route) { EinstellungenScreen(api) }
+                }
+                // After the NavHost, so the graph exists when the host binds the controller (the Scaffold content is composed later).
+                LaunchedEffect(navController) { onNavController(navController) }
             }
-            NavHost(navController, startDestination = Destination.UEBERSICHT.route, modifier = Modifier.weight(1f)) {
-                composable(Destination.UEBERSICHT.route) { UebersichtScreen(api, onChangeServer, onOpenPruefen = { open(Destination.PRUEFEN) }) }
-                composable(Destination.UMSAETZE.route) { UmsaetzeScreen(api, onChangeServer) }
-                composable(Destination.PRUEFEN.route) { PruefenScreen(api) }
-                composable(Destination.EINSTELLUNGEN.route) { EinstellungenScreen(api) }
-            }
-            // After the NavHost, so the graph exists when the host binds the controller (the Scaffold content is composed later).
-            LaunchedEffect(navController) { onNavController(navController) }
         }
     }
 }
