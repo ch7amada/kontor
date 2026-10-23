@@ -1,6 +1,7 @@
 package kontor.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -218,10 +219,14 @@ private fun LocalDate.toPickerMillis(): Long = atStartOfDayIn(TimeZone.UTC).toEp
 
 private fun pickerDate(millis: Long): LocalDate = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.UTC).date
 
+private const val AMOUNT_LABEL = "Originalbetrag"
+private val CURRENCY_FIELD_WIDTH = 104.dp
+
 /**
  * The optional Original Amount of a manual Umsatz: amount and ISO currency code, for reference only (never in totals).
  * The currency field has a fixed width that fits its label; a problem with the pair ([invalid]) marks the field it is
- * about and is spelled out below both, as it is too long for the narrow currency field.
+ * about and is spelled out below both, as it is too long for the narrow currency field. Where the row leaves the amount
+ * field too little room for its label (a card inside a dialog, a large font), the currency field goes below it.
  */
 @Composable
 internal fun OriginalAmountFields(
@@ -236,19 +241,36 @@ internal fun OriginalAmountFields(
 ) {
     val amountError = invalid.on(UmsatzFormField.ORIGINAL_AMOUNT)
     val currencyError = invalid.on(UmsatzFormField.ORIGINAL_CURRENCY)
+    val amountField: @Composable (Modifier) -> Unit = { modifier ->
+        FormField(
+            amount, onAmount, AMOUNT_LABEL, modifier, enabled = enabled, isError = amountError != null,
+            hint = "bei Fremdwährung",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+        )
+    }
+    val currencyField: @Composable (Modifier) -> Unit = { modifier ->
+        FormField(
+            currency, { onCurrency(it.uppercase().take(3)) }, "Währung", modifier, enabled = enabled,
+            isError = currencyError != null, hint = "z. B. USD",
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = currencyImeAction),
+            keyboardActions = KeyboardActions(onNext = onCurrencyNext?.let { next -> { next() } }),
+        )
+    }
+    // The label sits 16dp in from each side of an outlined field.
+    val labelRoom = textWidth(AMOUNT_LABEL, MaterialTheme.typography.bodyLarge) + 32.dp
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FormField(
-                amount, onAmount, "Originalbetrag", Modifier.weight(1f), enabled = enabled, isError = amountError != null,
-                hint = "bei Fremdwährung",
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-            )
-            FormField(
-                currency, { onCurrency(it.uppercase().take(3)) }, "Währung", Modifier.width(104.dp), enabled = enabled,
-                isError = currencyError != null, hint = "z. B. USD",
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false, imeAction = currencyImeAction),
-                keyboardActions = KeyboardActions(onNext = onCurrencyNext?.let { next -> { next() } }),
-            )
+        BoxWithConstraints {
+            if (maxWidth - CURRENCY_FIELD_WIDTH - 8.dp >= labelRoom) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    amountField(Modifier.weight(1f))
+                    currencyField(Modifier.width(CURRENCY_FIELD_WIDTH))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    amountField(Modifier.fillMaxWidth())
+                    currencyField(Modifier.fillMaxWidth())
+                }
+            }
         }
         (amountError ?: currencyError)?.let {
             Text(

@@ -3,6 +3,7 @@ package kontor.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,6 +60,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -232,32 +237,48 @@ fun <T> ConnectedChoice(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-        choices.forEachIndexed { index, choice ->
-            val checked = choice.value == selected
-            ToggleButton(
-                checked = checked,
-                onCheckedChange = { onSelect(choice.value) },
-                enabled = enabled,
-                shapes = when {
-                    choices.size == 1 -> ToggleButtonDefaults.shapes()
-                    index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    index == choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                // Narrower than the default 24dp, and a label may wrap: "Einnahme" must stay whole at a large font scale.
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                val icon = if (checked) KontorIcons.Check else choice.icon
-                if (icon != null) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
-                    Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+    // Where the buttons get narrow (a card inside a dialog, a large font), the labels need the room more than the icons:
+    // a label may wrap between words, but without this "Einnahme" would break mid-word.
+    val labelStyle = MaterialTheme.typography.labelLarge
+    val widestWord = choices.flatMap { it.label.split(' ') }.maxOfOrNull { textWidth(it, labelStyle) } ?: 0.dp
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val buttonContent = (maxWidth - ButtonGroupDefaults.ConnectedSpaceBetween * (choices.size - 1)) / choices.size - 24.dp
+        val showIcons = widestWord + ToggleButtonDefaults.IconSize + ToggleButtonDefaults.IconSpacing <= buttonContent
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            choices.forEachIndexed { index, choice ->
+                val checked = choice.value == selected
+                ToggleButton(
+                    checked = checked,
+                    onCheckedChange = { onSelect(choice.value) },
+                    enabled = enabled,
+                    shapes = when {
+                        choices.size == 1 -> ToggleButtonDefaults.shapes()
+                        index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                        index == choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                        else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                    },
+                    modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+                    // Narrower than the default 24dp, and a label may wrap: "Einnahme" must stay whole at a large font scale.
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    val icon = if (checked) KontorIcons.Check else choice.icon
+                    if (icon != null && showIcons) {
+                        Icon(icon, contentDescription = null, modifier = Modifier.size(ToggleButtonDefaults.IconSize))
+                        Spacer(Modifier.width(ToggleButtonDefaults.IconSpacing))
+                    }
+                    Text(choice.label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                Text(choice.label, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
+}
+
+/** How wide [text] sets on one line in [style], for layouts that must keep a label whole. */
+@Composable
+internal fun textWidth(text: String, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val px = remember(text, style, measurer) { measurer.measure(text, style, maxLines = 1).size.width }
+    return with(LocalDensity.current) { px.toDp() }
 }
 
 /**
