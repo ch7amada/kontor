@@ -1,11 +1,17 @@
 package kontor.app
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -17,7 +23,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import kontor.shared.CacheStore
@@ -61,19 +69,42 @@ fun App(
     }
 }
 
+/** First launch on Android: where the Kontor server lives. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ServerUrlScreen(onChosen: (String) -> Unit) {
     var url by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Kontor", style = MaterialTheme.typography.headlineMedium)
-        Text("Adresse des Kontor-Servers, z. B. http://100.64.0.1:8080")
-        OutlinedTextField(
-            value = url,
-            onValueChange = { url = it },
-            label = { Text("Server-Adresse") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Button(onClick = { onChosen(normalizeServerUrl(url)) }, enabled = url.isNotBlank()) { Text("Weiter") }
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            KontorBrand(showName = false, size = 112.dp)
+            Text("Willkommen bei Kontor", style = MaterialTheme.typography.headlineMediumEmphasized, textAlign = TextAlign.Center)
+            Text(
+                "Gib die Adresse deines Kontor-Servers ein, z. B. http://100.64.0.1:8080",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text("Server-Adresse") },
+                singleLine = true,
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
+            Button(
+                onClick = { onChosen(normalizeServerUrl(url)) },
+                enabled = url.isNotBlank(),
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth().height(ButtonDefaults.MediumContainerHeight),
+                contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+            ) {
+                Text("Weiter", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+            }
+        }
     }
 }

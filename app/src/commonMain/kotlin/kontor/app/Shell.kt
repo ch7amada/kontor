@@ -1,5 +1,8 @@
 package kontor.app
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,16 +11,26 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -26,6 +39,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import kontor.shared.Destination
 import kontor.shared.StatusDto
+import kotlinx.coroutines.launch
 
 /** How the four [Destination]s are offered: a bottom bar on Android, a rail on the web. */
 enum class NavigationStyle { Bar, Rail }
@@ -104,15 +118,36 @@ fun Shell(
     ) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
             if (navigationStyle == NavigationStyle.Rail) {
-                WideNavigationRail {
-                    Destination.entries.forEach { destination ->
-                        WideNavigationRailItem(
-                            selected = destination == current,
-                            onClick = { open(destination) },
-                            icon = { NavIcon(destination) },
-                            label = { Text(destination.label) },
-                            railExpanded = false,
-                        )
+                // Wide windows start with the rail expanded (labels beside the icons); the menu button toggles it.
+                BoxWithConstraints {
+                    val railState = rememberWideNavigationRailState(
+                        if (maxWidth >= 1000.dp) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
+                    )
+                    val railScope = rememberCoroutineScope()
+                    val expanded = railState.targetValue == WideNavigationRailValue.Expanded
+                    WideNavigationRail(
+                        state = railState,
+                        header = {
+                            Column(Modifier.padding(start = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                                IconButton(onClick = { railScope.launch { railState.toggle() } }) {
+                                    Icon(
+                                        if (expanded) KontorIcons.MenuOpen else KontorIcons.Menu,
+                                        contentDescription = if (expanded) "Navigation einklappen" else "Navigation ausklappen",
+                                    )
+                                }
+                                KontorBrand(showName = expanded)
+                            }
+                        },
+                    ) {
+                        Destination.entries.forEach { destination ->
+                            WideNavigationRailItem(
+                                selected = destination == current,
+                                onClick = { open(destination) },
+                                icon = { NavIcon(destination) },
+                                label = { Text(destination.label) },
+                                railExpanded = expanded,
+                            )
+                        }
                     }
                 }
             }
@@ -125,5 +160,21 @@ fun Shell(
             // After the NavHost, so the graph exists when the host binds the controller (the Scaffold content is composed later).
             LaunchedEffect(navController) { onNavController(navController) }
         }
+    }
+}
+
+/** The app's mark: a "K" in the indigo cookie shape, with the name beside it when there is room. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun KontorBrand(showName: Boolean, modifier: Modifier = Modifier, size: Dp = 48.dp) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ShapeIcon(
+            MaterialShapes.Cookie9Sided.toShape(),
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.onPrimary,
+            text = "K",
+            size = size,
+        )
+        if (showName) Text("Kontor", style = MaterialTheme.typography.titleLargeEmphasized, color = MaterialTheme.colorScheme.onSurface)
     }
 }

@@ -1,11 +1,5 @@
 package kontor.app
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -15,8 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import io.ktor.client.plugins.ResponseException
 import kontor.shared.CacheEntry
 import kontor.shared.CacheStore
@@ -28,10 +20,8 @@ import kontor.shared.cacheKey
 import kontor.shared.dataState
 import kontor.shared.decodeCacheEntry
 import kontor.shared.encodeCacheEntry
-import kontor.shared.offlineMarker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.datetime.TimeZone
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -169,15 +159,3 @@ val <T> DataState<T>.valueOrNull: T?
         is DataState.Stale -> value
         else -> null
     }
-
-/** "Offline – Stand: 14:32" above stale data; draws nothing otherwise. */
-@Composable
-fun OfflineMarker(state: DataState<*>) {
-    if (state !is DataState.Stale) return
-    val text = offlineMarker(state.since, Clock.System.now(), TimeZone.currentSystemDefault())
-    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.tertiaryContainer) {
-        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(text, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onTertiaryContainer)
-        }
-    }
-}
