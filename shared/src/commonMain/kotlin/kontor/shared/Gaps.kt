@@ -26,13 +26,16 @@ data class GapDto(
     val resolvedAt: Instant? = null,
 )
 
-/** The Balance of one Account as its latest Transaction Email reported it; null if no email has yet. */
+/**
+ * The Balance of one Account as its latest Transaction Email reported it, plus the Transactions entered in Prüfen for
+ * emails received after it; null if no email has reported one yet.
+ */
 @Serializable
 data class AccountBalanceDto(
     val accountId: Long,
     val name: String,
     val balanceCents: Long? = null,
-    /** The date of the email that reported it. */
+    /** The date of the email that reported it, or of the latest email resolved in Prüfen after it. */
     val asOf: LocalDate? = null,
     val kind: AccountKind? = null,
 )

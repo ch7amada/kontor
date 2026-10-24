@@ -41,7 +41,7 @@ Where money came from or went to: the Giro account whose **Transactions** arrive
 _Avoid_: Wallet, card, email account
 
 **Balance**:
-The amount in an **Account** as last reported by a **Transaction Email**.
+The amount in an **Account** as last reported by a **Transaction Email**. The overview shows it plus the **Transactions** entered in **Review** for emails received since, which the bank's next **Balance** will include.
 _Avoid_: Saldo, total
 
 **Gap**:

@@ -11,6 +11,7 @@ import kontor.shared.GapState
 import kontor.shared.OverviewDto
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
+import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
@@ -123,11 +124,30 @@ private fun JdbcTransaction.emailOrder(emailId: Long) =
 private fun JdbcTransaction.bookedInReviewBetween(accountId: Long, previous: BalanceStep, step: BalanceStep): Long {
     val after = emailOrderOf(previous)
     val before = emailOrderOf(step)
-    return Transactions.join(ProcessedEmails, JoinType.INNER, Transactions.emailId, ProcessedEmails.id)
+    return bookedInReview(accountId).filter { it.order > after && it.order < before }.sumOf { it.cents }
+}
+
+/** One Transaction on an Account that the owner entered in Review, with its email's place in received order. */
+private class ReviewBooking(val order: EmailOrder, val cents: Long)
+
+/** The Transactions on [accountId] entered in Review for emails that recorded no Balance. */
+private fun JdbcTransaction.bookedInReview(accountId: Long): List<ReviewBooking> =
+    Transactions.join(ProcessedEmails, JoinType.INNER, Transactions.emailId, ProcessedEmails.id)
         .select(Transactions.amountCents, ProcessedEmails.id, ProcessedEmails.receivedAt)
         .where { (Transactions.accountId eq accountId) and (ProcessedEmails.id notInSubQuery BalanceSnapshots.select(BalanceSnapshots.emailId)) }
-        .filter { EmailOrder(Instant.parse(it[ProcessedEmails.receivedAt]), it[ProcessedEmails.id]).let { order -> order > after && order < before } }
-        .sumOf { it[Transactions.amountCents] }
+        .map { ReviewBooking(EmailOrder(Instant.parse(it[ProcessedEmails.receivedAt]), it[ProcessedEmails.id]), it[Transactions.amountCents]) }
+
+/**
+ * The Account's current Balance: the latest one an email reported, plus the Transactions entered in Review for emails
+ * received after it (the bank's next Balance will include them, see [bookedInReviewBetween]). It is then as of the
+ * latest such email. Null while no email has reported a Balance.
+ */
+private fun JdbcTransaction.currentBalance(account: ResultRow): AccountBalanceDto {
+    val accountId = account[Accounts.id]
+    val latest = sequence(accountId).lastOrNull()
+    val later = latest?.let { step -> bookedInReview(accountId).filter { it.order > emailOrderOf(step) } }.orEmpty()
+    val asOf = (listOfNotNull(latest?.date) + later.map { it.order.receivedAt.toLocalDateTime(KONTOR_ZONE).date }).maxOrNull()
+    return AccountBalanceDto(accountId, account[Accounts.name], latest?.balance?.plus(later.sumOf { it.cents }), asOf, account.accountKind())
 }
 
 /**
@@ -207,10 +227,7 @@ internal fun Route.gapRoutes(db: Database, clock: Clock) {
         }
         call.respond(
             transaction(db) {
-                val balances = Accounts.selectAll().orderBy(Accounts.id).map { account ->
-                    val latest = sequence(account[Accounts.id]).lastOrNull()
-                    AccountBalanceDto(account[Accounts.id], account[Accounts.name], latest?.balance, latest?.date, account.accountKind())
-                }
+                val balances = Accounts.selectAll().orderBy(Accounts.id).map { currentBalance(it) }
                 OverviewDto(balances = balances, openGaps = gaps(GapState.OPEN), spending = spendingFor(month, current))
             },
         )

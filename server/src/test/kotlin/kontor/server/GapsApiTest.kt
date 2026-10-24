@@ -333,4 +333,41 @@ class GapsApiTest {
 
         assertEquals(listOf(acknowledged), gaps())
     }
+
+    @Test
+    fun transactionsEnteredForAnEmailAfterTheLatestBalanceCountTowardsTheKontostand() = kontorTest {
+        // The bank has not reported a Balance since; the next one will include the -10,00.
+        pullFrom("saldo-1" to day1)
+        pull("unreadable-line" to day2)
+        resolveReview(1_000)
+
+        val giro = overview().balances.single { it.name == "Giro" }
+        assertEquals(49_000L, giro.balanceCents)
+        assertEquals(LocalDate(2026, 3, 11), giro.asOf)
+
+        // Once it does, they are not counted twice.
+        pull("saldo-3" to day3)
+        assertEquals(48_500L, overview().balances.single { it.name == "Giro" }.balanceCents)
+    }
+
+    @Test
+    fun transactionsEnteredForAnEmailBeforeTheLatestBalanceDoNotChangeTheKontostand() = kontorTest {
+        pullFrom("saldo-1" to day1)
+        pull("unreadable-line" to day2, "saldo-3" to day3)
+        resolveReview(1_000)
+
+        val giro = overview().balances.single { it.name == "Giro" }
+        assertEquals(48_500L, giro.balanceCents)
+        assertEquals(LocalDate(2026, 3, 12), giro.asOf)
+    }
+
+    @Test
+    fun transactionsEnteredOntoAnAccountWithoutABalanceDoNotGiveItOne() = kontorTest {
+        pullFrom("saldo-1" to day1)
+        pull("unreadable-line" to day2)
+        resolveReview(1_000, accountId = accounts().single { it.name == "Bargeld" }.id)
+
+        assertEquals(null, overview().balances.single { it.name == "Bargeld" }.balanceCents)
+        assertEquals(50_000L, overview().balances.single { it.name == "Giro" }.balanceCents)
+    }
 }
