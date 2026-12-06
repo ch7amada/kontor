@@ -20,7 +20,11 @@ import kontor.shared.dataState
 import kontor.shared.decodeCacheEntry
 import kontor.shared.encodeCacheEntry
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlin.time.Clock
@@ -109,6 +113,7 @@ class DataLayer(
 }
 
 private val json = Json { ignoreUnknownKeys = true }
+internal expect val resourceDispatcher: CoroutineDispatcher
 
 /** One cached read request. Create with [rememberResource]. */
 class Resource<T> internal constructor(
@@ -117,25 +122,28 @@ class Resource<T> internal constructor(
     private val query: Map<String, String>,
     private val serializer: KSerializer<T>,
 ) {
+    private val refreshLock = Mutex()
     private var data by mutableStateOf<CacheValue<T>?>(null)
     private var loading by mutableStateOf(true)
 
     val state: DataState<T> get() = dataState(data, layer.online, loading)
 
     /** Fetches from the server; on failure falls back to the last cached response. */
-    suspend fun refresh() {
+    suspend fun refresh() = refreshLock.withLock {
         val key = layer.key(path, query)
         loading = true
         try {
-            val body = layer.call { layer.api.getText(path, query) }
-            val value = json.decodeFromString(serializer, body)
-            layer.save(key, body)
-            data = CacheValue(value, layer.now())
+            val body = layer.call { withContext(resourceDispatcher) { layer.api.getText(path, query) } }
+            data = withContext(resourceDispatcher) {
+                val value = json.decodeFromString(serializer, body)
+                layer.save(key, body)
+                CacheValue(value, layer.now())
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             // Throwable, not Exception: a failed fetch on wasm is a kotlin.Error and must not crash the composition.
-            if (data == null) data = layer.cached(key, serializer)
+            if (data == null) data = withContext(resourceDispatcher) { layer.cached(key, serializer) }
         } finally {
             loading = false
         }
