@@ -19,6 +19,16 @@ internal fun SqlSession.rememberMerchantCategory(merchant: String, categoryId: L
 internal fun SqlSession.categorizeUncategorizedMerchantTransactions(merchant: String, categoryId: Long): Int =
     update("UPDATE transaction_ SET category_id = ? WHERE merchant = ? AND category_id IS NULL", categoryId, merchant)
 
+/** Gives every still-uncategorized Transaction whose Merchant has a saved Merchant Category that Category. */
+internal fun SqlSession.applySavedMerchantCategories(): Int =
+    update(
+        "UPDATE transaction_ SET category_id = (" +
+            "SELECT category_id FROM merchant_category WHERE merchant_category.merchant = transaction_.merchant" +
+            ") WHERE category_id IS NULL AND EXISTS (" +
+            "SELECT 1 FROM merchant_category WHERE merchant_category.merchant = transaction_.merchant" +
+            ")",
+    )
+
 /**
  * Applies an extracted email: creates its Transactions, records its Balance and marks the email
  * [EmailState.EXTRACTED]. Runs inside the caller's database transaction so it is all-or-nothing.

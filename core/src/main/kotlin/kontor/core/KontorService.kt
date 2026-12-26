@@ -199,11 +199,16 @@ class KontorService(
                 id,
             )
 
-            // Only an explicit Category change teaches the Merchant Category under the Merchant as saved
-            // and fills in other still-uncategorized Transactions of the same Merchant.
-            if ((request.categoryId != null || request.clearCategory) && newCategory != current.categoryId && newCategory != null) {
-                rememberMerchantCategory(newMerchant, newCategory)
-                categorizeUncategorizedMerchantTransactions(newMerchant, newCategory)
+            // Only an explicit Category change teaches the Merchant Category under the Merchant as saved.
+            // Also fill in other still-uncategorized Transactions of the same Merchant whenever the
+            // Category changed, or matches the Merchant's saved Merchant Category.
+            if (request.categoryId != null && newCategory != null) {
+                if (newCategory != current.categoryId) {
+                    rememberMerchantCategory(newMerchant, newCategory)
+                    categorizeUncategorizedMerchantTransactions(newMerchant, newCategory)
+                } else if (categoryForMerchant(newMerchant) == newCategory) {
+                    categorizeUncategorizedMerchantTransactions(newMerchant, newCategory)
+                }
             }
             if (!imported && (newAccount != current.accountId || newCents != current.amountCents)) {
                 reopenGapsFilledBy(id)
@@ -284,6 +289,12 @@ class KontorService(
         val removed = db.transaction { update("DELETE FROM merchant_category WHERE merchant = ?", merchant) }
         if (removed == 0) throw KontorException("Händler-Kategorie nicht gefunden", KontorErrorKind.NOT_FOUND)
     }
+
+    /**
+     * Applies every saved Merchant Category to still-uncategorized Transactions of that Merchant,
+     * returning the number of Transactions updated.
+     */
+    fun applyMerchantCategories(): Int = db.transaction { applySavedMerchantCategories() }
 
     // --- Import Rules -------------------------------------------------------------------------------------------
 

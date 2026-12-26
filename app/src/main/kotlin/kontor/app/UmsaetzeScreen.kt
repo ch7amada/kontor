@@ -86,8 +86,10 @@ import kontor.core.formatOriginalAmount
 import kontor.core.formatSignedEuro
 import kontor.core.groupByDay
 import kontor.core.monthKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 import kotlin.math.abs
@@ -136,7 +138,25 @@ fun UmsaetzeScreen() {
     val bargeld = accounts.firstOrNull { it.kind == AccountKind.CASH }
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
+    var refreshing by remember { mutableStateOf(false) }
     var scrollTo by remember { mutableStateOf<Long?>(null) }
+
+    fun refresh() {
+        if (refreshing) return
+        refreshing = true
+        scope.launch {
+            val result = container.refreshTransactions()
+            refreshing = false
+            val message = buildList {
+                result.pull?.transactions?.takeIf { it > 0 }?.let { add(if (it == 1) "1 neuer Umsatz" else "$it neue Umsätze") }
+                result.pull?.unreadable?.takeIf { it > 0 }?.let { add("$it zum Prüfen") }
+                result.categorized.takeIf { it > 0 }?.let { add(if (it == 1) "1 Umsatz kategorisiert" else "$it Umsätze kategorisiert") }
+            }.joinToString(" · ").ifEmpty {
+                result.pullError ?: "Umsätze aktualisiert"
+            }
+            snackbarHostState.showSnackbar(message)
+        }
+    }
     LaunchedEffect(monthFilter, categoryFilter, accountFilter, searchTerm) { scrollTo = null }
     LaunchedEffect(scrollTo, days) {
         val target = scrollTo ?: return@LaunchedEffect
@@ -151,6 +171,8 @@ fun UmsaetzeScreen() {
         bottomPadding = 112.dp,
         listState = listState,
         snackbarHostState = snackbarHostState,
+        refreshing = refreshing,
+        onRefresh = ::refresh,
         floatingActionButton = {
             if (bargeld != null) {
                 FloatingActionButtonMenu(
@@ -286,12 +308,12 @@ fun UmsaetzeScreen() {
             onSave = { request ->
                 container.service.updateTransaction(tx.id, request)
                 container.notifyChanged()
-                editing = null
+                withContext(Dispatchers.Main) { editing = null }
             },
             onDelete = {
                 container.service.deleteTransaction(tx.id)
                 container.notifyChanged()
-                editing = null
+                withContext(Dispatchers.Main) { editing = null }
                 scope.launch { snackbarHostState.showSnackbar("Umsatz gelöscht") }
             },
         )
@@ -305,8 +327,10 @@ fun UmsaetzeScreen() {
                 onSave = { request ->
                     val created = container.service.createTransaction(request)
                     container.notifyChanged()
-                    adding = null
-                    scrollTo = created.id
+                    withContext(Dispatchers.Main) {
+                        adding = null
+                        scrollTo = created.id
+                    }
                     scope.launch { snackbarHostState.showSnackbar("Umsatz gespeichert") }
                 },
             )

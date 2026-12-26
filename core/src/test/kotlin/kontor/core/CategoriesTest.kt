@@ -249,6 +249,49 @@ class CategoriesTest {
     }
 
     @Test
+    fun applyMerchantCategoriesCategorizesUncategorizedTransactionsAndPreservesExistingCategories() = kontorTest {
+        rule()
+        pullEmail("netto-single", 1)
+        pullEmail("netto-single", 2)
+        pullEmail("netto-single", 3)
+        val other = manual("Bäckerei Muster")
+        val (first, second, third) = service.transactions().filter { it.origin == Origin.EMAIL }.sortedBy { it.id }
+        val food = category("Lebensmittel")
+        val shopping = category("Shopping")
+
+        service.updateTransaction(first.id, UpdateTransactionRequest(categoryId = food.id))
+        service.updateTransaction(second.id, UpdateTransactionRequest(categoryId = shopping.id))
+        service.updateTransaction(third.id, UpdateTransactionRequest(clearCategory = true))
+
+        val updated = service.applyMerchantCategories()
+
+        assertEquals(1, updated)
+        val byId = service.transactions().associateBy { it.id }
+        assertEquals(food.id, byId.getValue(first.id).categoryId)
+        assertEquals(shopping.id, byId.getValue(second.id).categoryId)
+        assertEquals(shopping.id, byId.getValue(third.id).categoryId)
+        assertNull(byId.getValue(other.id).categoryId)
+        assertEquals(0, service.applyMerchantCategories())
+    }
+
+    @Test
+    fun resavingAnAlreadyCategorizedTransactionMatchingItsMerchantCategoryFillsInUncategorizedSiblings() = kontorTest {
+        rule()
+        pullEmail("netto-single", 1)
+        pullEmail("netto-single", 2)
+        val (first, second) = service.transactions().sortedBy { it.id }
+        val food = category("Lebensmittel")
+
+        service.updateTransaction(first.id, UpdateTransactionRequest(categoryId = food.id))
+        service.updateTransaction(second.id, UpdateTransactionRequest(clearCategory = true))
+        assertNull(service.transactions().single { it.id == second.id }.categoryId)
+
+        service.updateTransaction(first.id, UpdateTransactionRequest(categoryId = food.id))
+
+        assertEquals(food.id, service.transactions().single { it.id == second.id }.categoryId)
+    }
+
+    @Test
     fun aManualTransactionSetsTheMerchantCategoryToo() = kontorTest {
         rule()
         val food = category("Lebensmittel")

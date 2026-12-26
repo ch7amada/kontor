@@ -9,10 +9,12 @@ import kontor.core.KontorService
 import kontor.core.PullResult
 import kontor.core.initializeSchema
 import kontor.core.validateKontorDatabaseFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -22,6 +24,13 @@ import java.nio.file.StandardCopyOption
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+
+/** Outcome of a manual refresh on Umsätze: optional email Pull plus re-applied Merchant Categories. */
+data class RefreshResult(
+    val pull: PullResult? = null,
+    val categorized: Int = 0,
+    val pullError: String? = null,
+)
 
 /**
  * Application-scoped container owning the local SQLite database, encrypted Mailbox configuration,
@@ -55,7 +64,7 @@ class KontorContainer(private val context: Context) {
     }
 
     fun notifyChanged() {
-        _dataVersion.value += 1
+        _dataVersion.update { it + 1 }
     }
 
     fun mailboxConfig(): StoredMailboxConfig? = configStore.load()
@@ -80,6 +89,33 @@ class KontorContainer(private val context: Context) {
         val result = service.pull()
         notifyChanged()
         result
+    }
+
+    /**
+     * Pulls new emails when a Mailbox and at least one Import Rule are configured, applies every saved
+     * Merchant Category to still-uncategorized Transactions, and reloads all screens.
+     */
+    suspend fun refreshTransactions(): RefreshResult {
+        var pullResult: PullResult? = null
+        var pullError: String? = null
+        if (service.isMailboxConfigured) {
+            val hasRules = withContext(Dispatchers.IO) { service.importRules().isNotEmpty() }
+            if (hasRules) {
+                try {
+                    pullResult = dbLifecycleMutex.withLock { service.pull() }
+                    pullError = service.status(checkConnection = false).mailbox.lastError
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    pullError = e.message?.takeIf { it.isNotBlank() } ?: "Abruf fehlgeschlagen."
+                }
+            }
+        }
+        val categorized = withContext(Dispatchers.IO) {
+            dbLifecycleMutex.withLock { service.applyMerchantCategories() }
+        }
+        notifyChanged()
+        return RefreshResult(pull = pullResult, categorized = categorized, pullError = pullError)
     }
 
     /** Runs a Pull if a Mailbox is configured and at least one Import Rule exists (used by WorkManager). */
