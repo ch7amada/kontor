@@ -9,9 +9,11 @@ import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.SchemaUtils
 import org.jetbrains.exposed.v1.jdbc.exists
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
+import kotlin.time.Clock
 
 object Accounts : Table("account") {
     val id = long("id").autoIncrement()
@@ -184,6 +186,11 @@ fun openDatabase(path: String): Database {
         // Accounts seeded before they had a kind get it by their seeded name.
         seededAccounts.forEach { (account, accountKind) ->
             Accounts.update({ (Accounts.name eq account) and Accounts.kind.isNull() }) { it[kind] = accountKind.name }
+        }
+        // Reconcile open Gaps against the reconstructed balance sequence (clears false Gaps from out-of-order emails).
+        val now = Clock.System.now()
+        BalanceSnapshots.select(BalanceSnapshots.accountId).withDistinct().forEach { row ->
+            reconcileGaps(row[BalanceSnapshots.accountId], now)
         }
     }
     return db

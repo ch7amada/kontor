@@ -265,6 +265,109 @@ class GapsApiTest {
         assertEquals(emptyList(), overview().openGaps.filter { it.id == acknowledged.id })
     }
 
+    @Test
+    fun emailsReceivedInWrongOrderChainByBalanceAndKeepTheLatestKontostand() = kontorTest {
+        // saldo-3 (490->485) arrives in the mailbox BEFORE saldo-2 (500->490), so saldo-2 has a LATER receivedAt.
+        pullFrom("saldo-1" to day1, "saldo-3" to day2, "saldo-2" to day3)
+
+        assertEquals(emptyList(), gaps())
+        assertEquals(emptyList(), overview().openGaps)
+        val giro = overview().balances.single { it.name == "Giro" }
+        assertEquals(48_500L, giro.balanceCents)
+        assertEquals(LocalDate(2026, 3, 11), giro.asOf)
+    }
+
+    @Test
+    fun aLateEmailArrivingWithANewerTimestampClearsTheOpenGapAndKeepsTheRealBalance() = kontorTest {
+        // Pull 1 gets saldo-1 (500) and saldo-3 (485) -> open Gap of -10,00.
+        pullFrom("saldo-1" to day1, "saldo-3" to day2)
+        assertEquals(-1_000L, gaps().single().missingCents)
+
+        // Pull 2 delivers saldo-2 (490), which arrived late in the mailbox AFTER saldo-3.
+        pull("saldo-2" to day4)
+
+        assertEquals(emptyList(), gaps())
+        assertEquals(emptyList(), overview().openGaps)
+        assertEquals(48_500L, overview().balances.single { it.name == "Giro" }.balanceCents)
+    }
+
+    @Test
+    fun aShuffledBatchWithIdenticalOrScrambledTimestampsChainsCleanly() = kontorTest {
+        // saldo-4 (+100->585), saldo-2 (-10->490), saldo-3 (-5->485) all arrive scrambled after saldo-1.
+        pullFrom(
+            "saldo-1" to day1,
+            "saldo-4" to day2,
+            "saldo-2" to day2,
+            "saldo-3" to day3,
+        )
+
+        assertEquals(emptyList(), gaps())
+        assertEquals(58_500L, overview().balances.single { it.name == "Giro" }.balanceCents)
+    }
+
+    @Test
+    fun outOfOrderEmailsAfterAGenuineGapLeaveOnlyTheRealGap() = kontorTest {
+        // saldo-2 (-10) is truly missing; saldo-4 arrives before saldo-3.
+        pullFrom("saldo-1" to day1, "saldo-4" to day2, "saldo-3" to day3)
+
+        val gap = gaps().single()
+        assertEquals(-1_000L, gap.missingCents)
+        assertEquals(GapState.OPEN, gap.state)
+        assertEquals(58_500L, overview().balances.single { it.name == "Giro" }.balanceCents)
+    }
+
+    @Test
+    fun orderBalanceStepsHandlesCyclesSelfLoopsAndCoincidentalBalanceMatches() {
+        fun step(id: Long, at: String, balance: Long, booked: Long) = BalanceStep(
+            emailId = id,
+            receivedAt = Instant.parse(at),
+            date = LocalDate.parse(at.substringBefore('T')),
+            balance = balance,
+            booked = booked,
+        )
+
+        // Cycle returning to 500 with an out-of-order leg: E1(520->500), E3(490->500), E4(500->480), E2(500->490).
+        val cyclic = orderBalanceSteps(
+            listOf(
+                step(1, "2026-03-10T09:00:00Z", balance = 50_000, booked = -2_000),
+                step(3, "2026-03-11T09:00:00Z", balance = 50_000, booked = 1_000),
+                step(4, "2026-03-12T09:00:00Z", balance = 48_000, booked = -2_000),
+                step(2, "2026-03-13T09:00:00Z", balance = 49_000, booked = -1_000),
+            ),
+        )
+        assertEquals(listOf(1L, 2L, 3L, 4L), cyclic.map { it.emailId })
+
+        // Self-loop (net 0 multi-line email) arriving late is spliced at its balance vertex.
+        val withSelfLoop = orderBalanceSteps(
+            listOf(
+                step(1, "2026-03-10T09:00:00Z", balance = 50_000, booked = -2_000),
+                step(2, "2026-03-11T09:00:00Z", balance = 49_000, booked = -1_000),
+                step(3, "2026-03-12T09:00:00Z", balance = 50_000, booked = 0),
+            ),
+        )
+        assertEquals(listOf(1L, 3L, 2L), withSelfLoop.map { it.emailId })
+
+        // Coincidental balance match 19 days apart across an unrelated email must not pull Mar 20 before Mar 3.
+        val coincidental = orderBalanceSteps(
+            listOf(
+                step(1, "2026-03-01T09:00:00Z", balance = 0, booked = -5_000),
+                step(2, "2026-03-03T09:00:00Z", balance = 15_000, booked = -5_000),
+                step(3, "2026-03-20T09:00:00Z", balance = 10_000, booked = 10_000),
+            ),
+        )
+        assertEquals(listOf(1L, 2L, 3L), coincidental.map { it.emailId })
+
+        // Genuine 15-day quiet period followed by an out-of-order pair still chains cleanly.
+        val quietThenSwapped = orderBalanceSteps(
+            listOf(
+                step(1, "2026-03-01T09:00:00Z", balance = 50_000, booked = -2_000),
+                step(3, "2026-03-16T09:00:00Z", balance = 48_500, booked = -500),
+                step(2, "2026-03-16T09:05:00Z", balance = 49_000, booked = -1_000),
+            ),
+        )
+        assertEquals(listOf(1L, 2L, 3L), quietThenSwapped.map { it.emailId })
+    }
+
     // --- Transactions entered in Prüfen ------------------------------------------------------------------------
 
     /** Resolves the one email waiting in Review into a single Transaction of [cents] on [accountId] (default Giro). */

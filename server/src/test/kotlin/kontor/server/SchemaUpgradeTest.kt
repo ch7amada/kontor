@@ -102,4 +102,42 @@ class SchemaUpgradeTest {
             Files.deleteIfExists(file)
         }
     }
+
+    /**
+     * A database that already contains out-of-order Balance snapshots with false open Gaps from an earlier version
+     * has those false Gaps reconciled away when opened.
+     */
+    @Test
+    fun existingFalseOpenGapsFromOutOfOrderEmailsAreClearedOnStartup() {
+        val file = Files.createTempFile("kontor-test", ".db")
+        try {
+            runServer(file) {
+                val giro = client.get("/api/accounts").body<List<AccountDto>>().single { it.name == "Giro" }
+                client.post("/api/import-rules") {
+                    contentType(ContentType.Application.Json)
+                    setBody(ImportRuleRequest(SelectorType.LABEL, "Sparkasse", giro.id, LocalDate(2026, 3, 1)))
+                }
+                mailbox.add("saldo-1", Instant.parse("2026-03-10T09:00:00Z"), labels = setOf("Sparkasse"))
+                mailbox.add("saldo-3", Instant.parse("2026-03-11T09:00:00Z"), labels = setOf("Sparkasse"))
+                mailbox.add("saldo-2", Instant.parse("2026-03-12T09:00:00Z"), labels = setOf("Sparkasse"))
+                client.post("/api/pull")
+            }
+            // Simulate the stale OPEN Gap an older server left behind when saldo-2 arrived with a later receivedAt.
+            DriverManager.getConnection("jdbc:sqlite:$file").use { c ->
+                c.createStatement().use {
+                    it.execute(
+                        "INSERT INTO gap (account_id, from_date, to_date, missing_cents, state, email_id, created_at) " +
+                            "SELECT account_id, '2026-03-10', '2026-03-11', -1000, 'OPEN', email_id, '2026-03-11T09:00:00Z' " +
+                            "FROM balance_snapshot WHERE cents = 48500",
+                    )
+                }
+            }
+
+            runServer(file) {
+                assertEquals(emptyList(), client.get("/api/gaps").body<List<GapDto>>())
+            }
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
 }
