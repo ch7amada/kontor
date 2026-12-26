@@ -162,6 +162,93 @@ class CategoriesTest {
     }
 
     @Test
+    fun settingACategoryAlsoCategorizesExistingUncategorizedTransactionsOfTheSameMerchant() = kontorTest {
+        rule()
+        pullEmail("netto-single", 1)
+        pullEmail("netto-single", 2)
+        val manualSame = manual("Markt Beispiel")
+        val otherMerchant = manual("Bäckerei Muster")
+        val variantMerchant = manual("Markt Beispiel.")
+        val food = category("Lebensmittel")
+
+        val firstImported = service.transactions().filter { it.origin == Origin.EMAIL }.minBy { it.id }
+        service.updateTransaction(firstImported.id, UpdateTransactionRequest(categoryId = food.id))
+
+        val byId = service.transactions().associateBy { it.id }
+        assertEquals(
+            listOf(food.id, food.id),
+            service.transactions().filter { it.origin == Origin.EMAIL }.map { it.categoryId },
+        )
+        assertEquals(food.id, byId.getValue(manualSame.id).categoryId)
+        assertNull(byId.getValue(otherMerchant.id).categoryId)
+        assertNull(byId.getValue(variantMerchant.id).categoryId)
+    }
+
+    @Test
+    fun settingACategoryDoesNotOverwriteAlreadyCategorizedTransactionsOfTheSameMerchant() = kontorTest {
+        rule()
+        pullEmail("netto-single", 1)
+        pullEmail("netto-single", 2)
+        pullEmail("netto-single", 3)
+        val (first, second, third) = service.transactions().sortedBy { it.id }
+        val food = category("Lebensmittel")
+        val shopping = category("Shopping")
+
+        service.updateTransaction(first.id, UpdateTransactionRequest(categoryId = food.id))
+        service.updateTransaction(third.id, UpdateTransactionRequest(clearCategory = true))
+        service.updateTransaction(second.id, UpdateTransactionRequest(categoryId = shopping.id))
+
+        val byId = service.transactions().associateBy { it.id }
+        assertEquals(food.id, byId.getValue(first.id).categoryId)
+        assertEquals(shopping.id, byId.getValue(second.id).categoryId)
+        assertEquals(shopping.id, byId.getValue(third.id).categoryId)
+    }
+
+    @Test
+    fun newManualAndReviewTransactionsAlsoGetTheSavedMerchantCategory() = kontorTest {
+        rule()
+        val food = category("Lebensmittel")
+        val first = manual("Markt Beispiel")
+        service.updateTransaction(first.id, UpdateTransactionRequest(categoryId = food.id))
+
+        val secondManual = manual("Markt Beispiel")
+        assertEquals(food.id, secondManual.categoryId)
+
+        mailbox.add("unreadable-line", arrived, labels = setOf(label))
+        service.pull()
+        val email = service.reviewEmails().single()
+        val resolved = service.resolveEmail(
+            email.id,
+            ResolveEmailRequest(
+                email.accountId,
+                listOf(
+                    ResolveTransactionRequest(LocalDate(2026, 3, 13), 890, Direction.OUT, "Markt Beispiel"),
+                    ResolveTransactionRequest(LocalDate(2026, 3, 13), 4500, Direction.OUT, "Tankstelle Muster"),
+                ),
+            ),
+        )
+        assertEquals(listOf(food.id, null), resolved.map { it.categoryId })
+    }
+
+    @Test
+    fun changingAMerchantCategoryAlsoCategorizesExistingUncategorizedTransactions() = kontorTest {
+        rule()
+        pullEmail("netto-single", 1)
+        pullEmail("netto-single", 2)
+        val (first, second) = service.transactions().sortedBy { it.id }
+        val food = category("Lebensmittel")
+        val shopping = category("Shopping")
+        service.updateTransaction(first.id, UpdateTransactionRequest(categoryId = food.id))
+        service.updateTransaction(second.id, UpdateTransactionRequest(clearCategory = true))
+
+        service.changeMerchantCategory("Markt Beispiel", shopping.id)
+
+        val byId = service.transactions().associateBy { it.id }
+        assertEquals(food.id, byId.getValue(first.id).categoryId)
+        assertEquals(shopping.id, byId.getValue(second.id).categoryId)
+    }
+
+    @Test
     fun aManualTransactionSetsTheMerchantCategoryToo() = kontorTest {
         rule()
         val food = category("Lebensmittel")

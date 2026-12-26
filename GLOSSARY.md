@@ -63,7 +63,7 @@ A classification of a **Transaction** chosen by the owner, used for the monthly 
 _Avoid_: Tag, label (clashes with mailbox labels)
 
 **Merchant Category**:
-The **Category** the owner last gave a **Merchant**, applied automatically to that **Merchant**'s new **Transactions**. The owner can see, change and remove every saved one.
+The **Category** the owner last gave a **Merchant**, applied automatically to that **Merchant**'s existing uncategorized **Transactions** and new **Transactions**. The owner can see, change and remove every saved one.
 
 ## Review
 

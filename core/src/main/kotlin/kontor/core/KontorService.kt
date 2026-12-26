@@ -96,16 +96,18 @@ class KontorService(
         return db.transaction {
             if (!accountExists(request.accountId)) throw KontorException("Konto nicht gefunden", KontorErrorKind.NOT_FOUND)
             val signed = if (request.direction == Direction.OUT) -request.amountCents else request.amountCents
+            val merchant = request.merchant.trim()
             val id = insert(
-                "INSERT INTO transaction_ (account_id, date, amount_cents, merchant, note, origin, created_at, original_amount_minor, original_currency) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO transaction_ (account_id, date, amount_cents, merchant, note, origin, created_at, category_id, original_amount_minor, original_currency) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 request.accountId,
                 request.date.toString(),
                 signed,
-                request.merchant.trim(),
+                merchant,
                 request.note?.takeIf { it.isNotBlank() },
                 Origin.MANUAL.name,
                 clock.now().toString(),
+                categoryForMerchant(merchant),
                 request.originalAmount?.amountMinor,
                 request.originalAmount?.currency,
             )
@@ -197,9 +199,11 @@ class KontorService(
                 id,
             )
 
-            // Only an explicit Category change teaches the Merchant Category under the Merchant as saved.
+            // Only an explicit Category change teaches the Merchant Category under the Merchant as saved
+            // and fills in other still-uncategorized Transactions of the same Merchant.
             if ((request.categoryId != null || request.clearCategory) && newCategory != current.categoryId && newCategory != null) {
                 rememberMerchantCategory(newMerchant, newCategory)
+                categorizeUncategorizedMerchantTransactions(newMerchant, newCategory)
             }
             if (!imported && (newAccount != current.accountId || newCents != current.amountCents)) {
                 reopenGapsFilledBy(id)
@@ -271,6 +275,7 @@ class KontorService(
             throw KontorException("Kategorie nicht gefunden", KontorErrorKind.NOT_FOUND)
         }
         rememberMerchantCategory(merchant, categoryId)
+        categorizeUncategorizedMerchantTransactions(merchant, categoryId)
         MerchantCategory(merchant, categoryId)
     }
 
@@ -367,16 +372,18 @@ class KontorService(
             val now = clock.now()
             val created = request.transactions.map { line ->
                 val signed = if (line.direction == Direction.OUT) -line.amountCents else line.amountCents
+                val merchant = line.merchant.trim()
                 val rowId = insert(
-                    "INSERT INTO transaction_ (account_id, date, amount_cents, merchant, note, origin, created_at, email_id, original_amount_minor, original_currency) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO transaction_ (account_id, date, amount_cents, merchant, note, origin, created_at, category_id, email_id, original_amount_minor, original_currency) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     request.accountId,
                     line.date.toString(),
                     signed,
-                    line.merchant.trim(),
+                    merchant,
                     line.note?.takeIf { it.isNotBlank() },
                     Origin.MANUAL.name,
                     now.toString(),
+                    categoryForMerchant(merchant),
                     id,
                     line.originalAmount?.amountMinor,
                     line.originalAmount?.currency,

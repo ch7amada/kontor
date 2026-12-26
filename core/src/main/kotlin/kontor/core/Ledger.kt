@@ -15,6 +15,10 @@ internal fun SqlSession.rememberMerchantCategory(merchant: String, categoryId: L
     exec("INSERT OR REPLACE INTO merchant_category (merchant, category_id) VALUES (?, ?)", merchant, categoryId)
 }
 
+/** Gives every still-uncategorized Transaction of [merchant] (exact string) [categoryId]. */
+internal fun SqlSession.categorizeUncategorizedMerchantTransactions(merchant: String, categoryId: Long): Int =
+    update("UPDATE transaction_ SET category_id = ? WHERE merchant = ? AND category_id IS NULL", categoryId, merchant)
+
 /**
  * Applies an extracted email: creates its Transactions, records its Balance and marks the email
  * [EmailState.EXTRACTED]. Runs inside the caller's database transaction so it is all-or-nothing.

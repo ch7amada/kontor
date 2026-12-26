@@ -91,7 +91,7 @@ data class UpdateTransactionRequest(
     val clearOriginalAmount: Boolean = false,
 )
 
-/** A Merchant Category: new Transactions of [merchant] (exact string) start in [categoryId]. */
+/** A Merchant Category: existing uncategorized and new Transactions of [merchant] (exact string) get [categoryId]. */
 data class MerchantCategory(val merchant: String, val categoryId: Long)
 
 /** What an Importregel selects Transaction Emails by. */

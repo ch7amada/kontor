@@ -220,7 +220,7 @@ fun EinstellungenScreen() {
 
         item(key = "merchants-header") { SectionHeader("Händler-Kategorien", merchantCategories?.size) }
         item(key = "merchants-hint") {
-            EmptyHint("Gibst du einem Umsatz eine Kategorie, bekommen neue Umsätze desselben Händlers sie automatisch.")
+            EmptyHint("Gibst du einem Umsatz eine Kategorie, bekommen bestehende Umsätze desselben Händlers ohne Kategorie und neue Umsätze sie automatisch.")
         }
         if (merchantCategories?.isEmpty() == true) item(key = "merchants-empty") { EmptyHint("Noch keine Händler-Kategorien.") }
         item(key = "merchants") {
@@ -345,7 +345,7 @@ fun EinstellungenScreen() {
             title = { DialogTitle("Kategorie für ${entry.merchant}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Gilt für neue Umsätze dieses Händlers. Bisherige Umsätze behalten ihre Kategorie.")
+                    Text("Gilt für neue Umsätze und Umsätze dieses Händlers ohne Kategorie. Bereits kategorisierte Umsätze behalten ihre Kategorie.")
                     CategoryChips(
                         categories.orEmpty(),
                         entry.categoryId,

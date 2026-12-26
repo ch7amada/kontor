@@ -14,13 +14,15 @@ class SpendingTest {
     private fun TestKontor.accountId(name: String) = service.accounts().single { it.name == name }.id
     private fun TestKontor.categoryId(name: String) = service.categories().single { it.name == name }.id
 
+    private var nextMerchant = 0
+
     private fun TestKontor.add(
         date: String,
         cents: Long,
         direction: Direction = Direction.OUT,
         account: String = "Giro",
         category: String? = null,
-        merchant: String = "Händler",
+        merchant: String = "Händler ${++nextMerchant}",
     ) {
         val created = service.createTransaction(
             CreateTransactionRequest(accountId(account), LocalDate.parse(date), cents, direction, merchant),

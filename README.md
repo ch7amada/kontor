@@ -90,9 +90,11 @@ Transactions entered in Prüfen are plain manual Transactions (`origin: MANUAL`,
 
 ## Merchant Category
 
-New Transactions start without a Category. When the owner gives a Transaction a Category, that becomes the Merchant
-Category of its Merchant (exact string) and every later imported Transaction of that Merchant gets it automatically
-(ADR-0006). Saved Merchant Categories can be viewed, changed, or removed in Einstellungen under **Händler-Kategorien**.
+New Transactions start without a Category unless their Merchant already has a Merchant Category. When the owner gives a
+Transaction a Category, that becomes the Merchant Category of its Merchant (exact string), fills in any other
+uncategorized Transactions of that Merchant, and applies automatically to every later Transaction (imported, manual, or
+resolved from Prüfen) of that Merchant (ADR-0006). Transactions that already have a Category keep it. Saved Merchant
+Categories can be viewed, changed, or removed in Einstellungen under **Händler-Kategorien**.
 
 ## Umsätze: search, edit and delete
 
