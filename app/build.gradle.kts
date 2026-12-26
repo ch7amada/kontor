@@ -1,42 +1,61 @@
+import java.io.File
+
 plugins {
-    alias(libs.plugins.kotlinMultiplatform)
-    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.androidApplication)
     alias(libs.plugins.composeCompiler)
-    alias(libs.plugins.androidKmpLibrary)
 }
 
-kotlin {
-    jvmToolchain(21)
-    android {
-        namespace = "kontor.app"
-        compileSdk = 37
-        minSdk = 26
-        // Packages composeResources (the bundled fonts) into the APK; without it Android silently falls back to Roboto.
-        androidResources { enable = true }
-    }
-    @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
-    wasmJs {
-        outputModuleName = "kontor"
-        browser { commonWebpackConfig { outputFileName = "kontor.js" } }
-        binaries.executable()
-    }
+kotlin { jvmToolchain(21) }
 
-    sourceSets {
-        commonMain.dependencies {
-            implementation(project(":shared"))
-            implementation(libs.compose.material3)
-            implementation(libs.compose.navigation)
-            implementation(libs.material.kolor)
-            implementation(libs.compose.runtime)
-            implementation(libs.compose.foundation)
-            implementation(libs.compose.ui)
-            implementation(libs.compose.ui.backhandler)
-            implementation(libs.compose.components.resources)
-            implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.serialization.json)
-        }
-        androidMain.dependencies { implementation(libs.ktor.client.okhttp) }
-        wasmJsMain.dependencies { implementation(libs.ktor.client.js) }
+val signingDir = File(System.getProperty("user.home"), ".local/share/kontor/android-signing")
+val releaseStoreFile = providers.gradleProperty("kontor.signing.store").orNull?.let(::File)
+    ?: File(signingDir, "kontor.p12")
+val releasePasswordFile = providers.gradleProperty("kontor.signing.passwordFile").orNull?.let(::File)
+    ?: File(signingDir, "password")
+val releaseKeyAlias = providers.gradleProperty("kontor.signing.alias").orNull ?: "kontor"
+
+android {
+    namespace = "kontor.android"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "kontor.android"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 2
+        versionName = "0.2.0"
     }
+    signingConfigs {
+        if (releaseStoreFile.isFile && releasePasswordFile.isFile) {
+            create("release") {
+                val password = releasePasswordFile.readText().trim()
+                storeFile = releaseStoreFile
+                storeType = "PKCS12"
+                storePassword = password
+                keyAlias = releaseKeyAlias
+                keyPassword = password
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+    }
+    buildFeatures {
+        compose = true
+    }
+    packaging {
+        resources {
+            excludes += listOf("META-INF/NOTICE.md", "META-INF/LICENSE.md")
+        }
+    }
+}
+
+dependencies {
+    implementation(project(":core"))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.material.kolor)
 }

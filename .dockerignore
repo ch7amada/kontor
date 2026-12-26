@@ -1,7 +1,0 @@
-.git
-.gradle
-.kotlin
-**/build
-samples
-.env
-*.db

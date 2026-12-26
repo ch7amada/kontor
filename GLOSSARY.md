@@ -1,6 +1,6 @@
 # Kontor
 
-A personal finance manager that turns transaction emails from the owner's mailbox into a categorized ledger of spending and income.
+A personal finance manager for Android that turns transaction emails from the owner's mailbox into a categorized ledger of spending and income.
 
 ## Mail
 
@@ -18,7 +18,7 @@ _Avoid_: Receipt, notification, bank mail
 
 **Pull**:
 One pass in which Kontor checks every **Import Rule** against the **Mailbox** and records the **Transaction Emails** it has not seen before, ready for **Extraction**.
-_Avoid_: Sync (reserved for apps ↔ server), fetch, poll
+_Avoid_: Sync, fetch, poll
 
 **Extraction**:
 Reading one **Transaction Email** to produce its **Transactions**, or to send the whole email to **Review** when any part of it cannot be read.
@@ -62,9 +62,6 @@ _Avoid_: Payee, vendor, shop
 A classification of a **Transaction** chosen by the owner, used for the monthly overview. Categories form a flat list.
 _Avoid_: Tag, label (clashes with mailbox labels)
 
-**Category Suggestion**:
-A **Category** the optional local model proposes for a **Merchant** that has no **Merchant Category** yet. Off by default.
-
 **Merchant Category**:
 The **Category** the owner last gave a **Merchant**, applied automatically to that **Merchant**'s new **Transactions**. The owner can see, change and remove every saved one.
 
@@ -88,7 +85,6 @@ The UI is German-only. Use exactly these words for the terms above:
 | Balance | Kontostand |
 | Merchant | Händler |
 | Category | Kategorie |
-| Category Suggestion | Vorschlag |
 | Merchant Category | Händler-Kategorie |
 | Review | Prüfen |
 | Gap | Lücke |

@@ -24,4 +24,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "kontor"
-include(":shared", ":server", ":app", ":androidApp")
+include(":core", ":app")
