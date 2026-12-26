@@ -15,6 +15,9 @@ class MoneyTest {
         assertEquals("-0,07 €", formatEuro(-7))
         assertEquals("1.000.000,00 €", formatEuro(100_000_000))
         assertEquals("-92.233.720.368.547.758,08 €", formatEuro(Long.MIN_VALUE))
+        assertEquals("+12,50 €", formatSignedEuro(1250))
+        assertEquals("-12,50 €", formatSignedEuro(-1250))
+        assertEquals("0,00 €", formatSignedEuro(0))
     }
 
     @Test

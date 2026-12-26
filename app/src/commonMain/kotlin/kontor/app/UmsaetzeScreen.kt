@@ -88,6 +88,7 @@ import kontor.shared.formatEuro
 import kontor.shared.formatGermanDate
 import kontor.shared.formatMonthLabel
 import kontor.shared.formatOriginalAmount
+import kontor.shared.formatSignedEuro
 import kontor.shared.groupByDay
 import kontor.shared.monthKey
 import kotlinx.coroutines.delay
@@ -418,7 +419,7 @@ internal fun AmountText(amountCents: Long, direction: Direction) {
     )
 }
 
-internal fun signedEuro(cents: Long) = if (cents > 0) "+" + formatEuro(cents) else formatEuro(cents)
+internal fun signedEuro(cents: Long) = formatSignedEuro(cents)
 
 /** The Kategorie of an Umsatz as a small pill; a Vorschlag is tertiary with a sparkle. */
 @Composable

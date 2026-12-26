@@ -61,8 +61,8 @@ import kotlinx.datetime.YearMonth
 import kotlin.math.abs
 
 /**
- * Übersicht: the current Giro Kontostand, the month's spending (total and per Kategorie, switchable by month),
- * the number of emails waiting in Prüfen and every open Lücke.
+ * Übersicht: the current Giro Kontostand, the month's net balance (Einnahmen + Ausgaben, total and per Kategorie,
+ * switchable by month), the number of emails waiting in Prüfen and every open Lücke.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

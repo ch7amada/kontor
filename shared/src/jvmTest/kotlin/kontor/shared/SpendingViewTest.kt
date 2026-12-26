@@ -35,11 +35,11 @@ class SpendingViewTest {
         assertFalse(canGoToNextMonth(YearMonth(2026, 11), current))
     }
 
-    private fun c(name: String, cents: Long) = CategorySpendingDto(name = name, spentCents = cents)
+    private fun c(name: String, netCents: Long) = CategorySpendingDto(name = name, netCents = netCents)
 
     @Test
-    fun barLengthsAreProportionalToTheLargestCategory() {
-        assertEquals(listOf(1f, 0.5f, 0.25f), barFractions(listOf(c("a", 400), c("b", 200), c("c", 100))))
+    fun barLengthsAreProportionalToTheLargestCategoryByMagnitude() {
+        assertEquals(listOf(1f, 0.5f, 0.25f), barFractions(listOf(c("a", 400), c("b", -200), c("c", 100))))
     }
 
     @Test
@@ -63,7 +63,14 @@ class SpendingViewTest {
     }
 
     @Test
-    fun aCategorysAccessibleDescriptionNamesAmountAndShare() {
-        assertEquals("Lebensmittel: 123,45 €, 25 % der Ausgaben", describeCategorySpending(c("Lebensmittel", 12_345), 49_380))
+    fun aCategorysAccessibleDescriptionNamesSignedAmountAndSideShare() {
+        assertEquals(
+            "Lebensmittel: -123,45 €, 25 % der Ausgaben",
+            describeCategorySpending(c("Lebensmittel", -12_345), incomeCents = 245_000, expenseCents = 49_380),
+        )
+        assertEquals(
+            "Einkommen: +2.450,00 €, 100 % der Einnahmen",
+            describeCategorySpending(c("Einkommen", 245_000), incomeCents = 245_000, expenseCents = 49_380),
+        )
     }
 }

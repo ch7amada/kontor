@@ -71,7 +71,8 @@ class OriginalAmountApiTest {
         create(OriginalAmountDto(1_000_000, "JPY"), cents = 6_000)
 
         val overview: OverviewDto = client.get("/api/overview").body()
-        assertEquals(6_000L, overview.spending!!.totalCents)
+        assertEquals(-6_000L, overview.spending!!.netCents)
+        assertEquals(6_000L, overview.spending!!.expenseCents)
     }
 
     @Test
