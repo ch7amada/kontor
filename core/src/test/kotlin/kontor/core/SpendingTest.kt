@@ -2,9 +2,11 @@ package kontor.core
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.time.Instant
 
 class SpendingTest {
@@ -235,5 +237,89 @@ class SpendingTest {
         assertEquals(0L, spending.incomeCents)
         assertEquals(0L, spending.expenseCents)
         assertEquals(emptyList(), spending.categories)
+    }
+
+    @Test
+    fun customRangeCountsTransactionsInclusivelyAcrossMonths() = kontorTest(clock()) {
+        add("2026-09-14", 9_000, category = "Lebensmittel")
+        add("2026-09-15", 1_500, category = "Lebensmittel")
+        add("2026-10-01", 2_000, Direction.IN, category = "Einkommen")
+        add("2026-10-14", 500, account = "Bargeld", category = "Restaurant")
+        add("2026-10-15", 8_000, category = "Shopping")
+
+        val from = LocalDate(2026, 9, 15)
+        val to = LocalDate(2026, 10, 14)
+        val saved = service.saveOverviewRange(from, to)
+        val spending = spending()
+
+        assertEquals(SpendingPeriod.CustomRange(from, to), saved)
+        assertEquals(SpendingPeriod.CustomRange(from, to), spending.period)
+        assertNull(spending.month)
+        assertEquals(october, spending.currentMonth)
+        assertEquals(2_000L, spending.incomeCents)
+        assertEquals(2_000L, spending.expenseCents)
+        assertEquals(0L, spending.netCents)
+        assertEquals(listOf("Einkommen", "Lebensmittel", "Restaurant"), spending.categories.map { it.name })
+    }
+
+    @Test
+    fun singleDayCustomRangeIsAllowed() = kontorTest(clock()) {
+        add("2026-10-16", 1_000, category = "Transport")
+        add("2026-10-17", 2_500, category = "Restaurant")
+        add("2026-10-18", 3_000, category = "Shopping")
+
+        val day = LocalDate(2026, 10, 17)
+        service.saveOverviewRange(day, day)
+        val spending = spending()
+
+        assertEquals(SpendingPeriod.CustomRange(day, day), spending.period)
+        assertEquals(-2_500L, spending.netCents)
+        assertEquals(listOf("Restaurant"), spending.categories.map { it.name })
+    }
+
+    @Test
+    fun savedCustomRangePersistsAcrossRestartsUntilChangedOrCleared() {
+        val file = Files.createTempFile("kontor-overview-range", ".db")
+        try {
+            val firstRange = SpendingPeriod.CustomRange(LocalDate(2026, 9, 10), LocalDate(2026, 10, 9))
+            val secondRange = SpendingPeriod.CustomRange(LocalDate(2026, 8, 1), LocalDate(2026, 10, 31))
+
+            runKontor(file, clock()) {
+                assertNull(service.savedOverviewRange())
+                service.saveOverviewRange(firstRange.from, firstRange.to)
+            }
+
+            runKontor(file, clock()) {
+                assertEquals(firstRange, service.savedOverviewRange())
+                assertEquals(firstRange, assertNotNull(service.overview().spending).period)
+                // An explicit month query still works without overwriting the saved range.
+                assertEquals(SpendingPeriod.Month(YearMonth(2026, 9)), assertNotNull(service.overview(YearMonth(2026, 9)).spending).period)
+                assertEquals(firstRange, service.savedOverviewRange())
+
+                service.saveOverviewRange(secondRange.from, secondRange.to)
+            }
+
+            runKontor(file, clock()) {
+                assertEquals(secondRange, service.savedOverviewRange())
+                assertEquals(secondRange, assertNotNull(service.overview().spending).period)
+
+                service.clearOverviewRange()
+            }
+
+            runKontor(file, clock()) {
+                assertNull(service.savedOverviewRange())
+                assertEquals(SpendingPeriod.Month(october), assertNotNull(service.overview().spending).period)
+            }
+        } finally {
+            Files.deleteIfExists(file)
+        }
+    }
+
+    @Test
+    fun savingRangeWithEndBeforeStartIsRejected() = kontorTest(clock()) {
+        assertKontorError(KontorErrorKind.BAD_REQUEST) {
+            service.saveOverviewRange(LocalDate(2026, 10, 15), LocalDate(2026, 10, 14))
+        }
+        assertNull(service.savedOverviewRange())
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -45,55 +47,112 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kontor.core.CategorySpending
 import kontor.core.Spending
+import kontor.core.SpendingPeriod
 import kontor.core.barFractions
 import kontor.core.canGoToNextMonth
 import kontor.core.categorySharePercent
 import kontor.core.describeCategorySpending
 import kontor.core.formatEuro
 import kontor.core.formatSignedEuro
+import kontor.core.germanDateRangeLabel
+import kontor.core.germanDurationLabel
 import kontor.core.germanMonthLabel
 import kontor.core.nextMonth
 import kontor.core.previousMonth
 import kontor.core.reviewWaitingLabel
+import kontor.core.spendingEmptyLabel
 import kotlinx.datetime.YearMonth
+
+private enum class SpendingPeriodMode { MONTH, CUSTOM }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SpendingCard(spending: Spending, shownMonth: YearMonth, onSelect: (YearMonth) -> Unit) {
+fun SpendingCard(
+    spending: Spending,
+    shownPeriod: SpendingPeriod,
+    onSelectMonth: (YearMonth) -> Unit,
+    onSwitchToMonthly: () -> Unit,
+    onPickCustomRange: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
+    val mode = when (shownPeriod) {
+        is SpendingPeriod.Month -> SpendingPeriodMode.MONTH
+        is SpendingPeriod.CustomRange -> SpendingPeriodMode.CUSTOM
+    }
     Card(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
     ) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("Monatsbilanz", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                    AnimatedContent(
-                        targetState = shownMonth,
-                        transitionSpec = {
-                            val sign = if (targetState > initialState) 1 else -1
-                            (slideInHorizontally { it / 3 * sign } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 * sign } + fadeOut())
-                        },
-                        label = "month",
-                    ) { month ->
-                        Text(
-                            germanMonthLabel(month),
-                            style = MaterialTheme.typography.titleLargeEmphasized,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
+            ConnectedChoice(
+                choices = listOf(
+                    Choice(SpendingPeriodMode.MONTH, "Monat"),
+                    Choice(SpendingPeriodMode.CUSTOM, "Zeitraum", KontorIcons.CalendarMonth),
+                ),
+                selected = mode,
+                onSelect = { selected ->
+                    when (selected) {
+                        SpendingPeriodMode.MONTH -> if (mode != SpendingPeriodMode.MONTH) onSwitchToMonthly()
+                        SpendingPeriodMode.CUSTOM -> onPickCustomRange()
+                    }
+                },
+            )
+            when (shownPeriod) {
+                is SpendingPeriod.Month -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Monatsbilanz", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                            AnimatedContent(
+                                targetState = shownPeriod.month,
+                                transitionSpec = {
+                                    val sign = if (targetState > initialState) 1 else -1
+                                    (slideInHorizontally { it / 3 * sign } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 * sign } + fadeOut())
+                                },
+                                label = "month",
+                            ) { month ->
+                                Text(
+                                    germanMonthLabel(month),
+                                    style = MaterialTheme.typography.titleLargeEmphasized,
+                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
+                        }
+                        FilledTonalIconButton(onClick = { onSelectMonth(previousMonth(shownPeriod.month)) }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(KontorIcons.ChevronLeft, contentDescription = "Vormonat")
+                        }
+                        FilledTonalIconButton(
+                            onClick = { onSelectMonth(nextMonth(shownPeriod.month)) },
+                            enabled = canGoToNextMonth(shownPeriod.month, spending.currentMonth),
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(KontorIcons.ChevronRight, contentDescription = "Folgemonat")
+                        }
                     }
                 }
-                FilledTonalIconButton(onClick = { onSelect(previousMonth(shownMonth)) }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(KontorIcons.ChevronLeft, contentDescription = "Vormonat")
-                }
-                FilledTonalIconButton(
-                    onClick = { onSelect(nextMonth(shownMonth)) },
-                    enabled = canGoToNextMonth(shownMonth, spending.currentMonth),
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    Icon(KontorIcons.ChevronRight, contentDescription = "Folgemonat")
+                is SpendingPeriod.CustomRange -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(
+                            Modifier.weight(1f)
+                                .clip(MaterialTheme.shapes.medium)
+                                .clickable(onClickLabel = "Zeitraum ändern", onClick = onPickCustomRange)
+                                .padding(vertical = 2.dp),
+                        ) {
+                            Text(
+                                "Zeitraum · ${germanDurationLabel(shownPeriod.from, shownPeriod.to)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Text(
+                                germanDateRangeLabel(shownPeriod.from, shownPeriod.to),
+                                style = MaterialTheme.typography.titleLargeEmphasized,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                        FilledTonalIconButton(onClick = onPickCustomRange, shapes = IconButtonDefaults.shapes()) {
+                            Icon(KontorIcons.Edit, contentDescription = "Zeitraum ändern")
+                        }
+                    }
                 }
             }
             AnimatedContent(targetState = spending.netCents, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "total") { total ->
@@ -123,7 +182,7 @@ fun SpendingCard(spending: Spending, shownMonth: YearMonth, onSelect: (YearMonth
             }
             Text("Nach Kategorie", style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.semantics { heading() })
             if (spending.categories.isEmpty()) {
-                Text("Keine Umsätze in diesem Monat.", color = colors.onSurfaceVariant)
+                Text(spendingEmptyLabel(shownPeriod), color = colors.onSurfaceVariant)
             } else {
                 val fractions = barFractions(spending.categories)
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

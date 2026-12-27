@@ -13,6 +13,7 @@ class DatabaseBackupTest {
         val food = service.categories().single { it.name == "Lebensmittel" }
         val tx = service.createTransaction(CreateTransactionRequest(bargeld.id, LocalDate(2026, 3, 12), 1250, Direction.OUT, "Bäckerei"))
         service.updateTransaction(tx.id, UpdateTransactionRequest(categoryId = food.id, note = "Brötchen"))
+        service.saveOverviewRange(LocalDate(2026, 3, 1), LocalDate(2026, 3, 20))
 
         val export = Files.createTempFile("kontor-export", ".db")
         try {
@@ -24,6 +25,7 @@ class DatabaseBackupTest {
                 assertEquals(food.id, restored.categoryId)
                 assertEquals("Brötchen", restored.note)
                 assertEquals(listOf(MerchantCategory("Bäckerei", food.id)), service.merchantCategories())
+                assertEquals(SpendingPeriod.CustomRange(LocalDate(2026, 3, 1), LocalDate(2026, 3, 20)), service.savedOverviewRange())
             }
         } finally {
             Files.deleteIfExists(export)

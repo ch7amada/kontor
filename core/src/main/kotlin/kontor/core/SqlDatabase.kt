@@ -144,6 +144,14 @@ fun initializeSchema(db: SqlDatabase, clock: Clock = Clock.System) {
             )
             """.trimIndent(),
         )
+        exec(
+            """
+            CREATE TABLE IF NOT EXISTS app_setting (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            )
+            """.trimIndent(),
+        )
 
         // Upgrade older databases that predate nullable columns.
         addColumnIfMissing("account", "kind", "TEXT NULL")

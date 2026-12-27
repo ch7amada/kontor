@@ -1,5 +1,6 @@
 package kontor.core
 
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -72,5 +73,39 @@ class SpendingViewTest {
             "Einkommen: +2.450,00 €, 100 % der Einnahmen",
             describeCategorySpending(c("Einkommen", 245_000), incomeCents = 245_000, expenseCents = 49_380),
         )
+    }
+
+    @Test
+    fun dateRangeLabelsAndDurationsAreGerman() {
+        assertEquals("15.09.2026 – 14.10.2026", germanDateRangeLabel(LocalDate(2026, 9, 15), LocalDate(2026, 10, 14)))
+        assertEquals("15.09.2026", germanDateRangeLabel(LocalDate(2026, 9, 15), LocalDate(2026, 9, 15)))
+        assertEquals("1 Tag", germanDurationLabel(LocalDate(2026, 9, 15), LocalDate(2026, 9, 15)))
+        assertEquals("30 Tage", germanDurationLabel(LocalDate(2026, 9, 15), LocalDate(2026, 10, 14)))
+        assertEquals("Keine Umsätze in diesem Monat.", spendingEmptyLabel(SpendingPeriod.Month(YearMonth(2026, 10))))
+        assertEquals(
+            "Keine Umsätze in diesem Zeitraum.",
+            spendingEmptyLabel(SpendingPeriod.CustomRange(LocalDate(2026, 9, 15), LocalDate(2026, 10, 14))),
+        )
+    }
+
+    @Test
+    fun dateRangeFormValidatesGermanIsoOrderAndMissingFields() {
+        assertEquals(
+            DateRangeFormCheck.Valid(LocalDate(2026, 9, 15), LocalDate(2026, 10, 14)),
+            checkDateRangeForm("15.09.2026", "2026-10-14"),
+        )
+        assertEquals(
+            DateRangeFormCheck.Valid(LocalDate(2026, 10, 1), LocalDate(2026, 10, 1)),
+            checkDateRangeForm("01.10.2026", "01.10.2026"),
+        )
+
+        val missing = checkDateRangeForm("", " ") as DateRangeFormCheck.Invalid
+        assertEquals(listOf(DateRangeFormField.FROM, DateRangeFormField.TO), missing.problems.map { it.field })
+
+        val badFormat = checkDateRangeForm("32.10.2026", "14.10.2026") as DateRangeFormCheck.Invalid
+        assertEquals(listOf(DateRangeFormField.FROM), badFormat.problems.map { it.field })
+
+        val inverted = checkDateRangeForm("15.10.2026", "14.10.2026") as DateRangeFormCheck.Invalid
+        assertEquals(listOf(DateRangeFormField.TO), inverted.problems.map { it.field })
     }
 }

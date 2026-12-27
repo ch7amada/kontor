@@ -72,10 +72,12 @@ reopens the Gap.
 
 ## Spending on Übersicht
 
-Übersicht shows the current Giro Kontostand, open Lücken, waiting Prüfen emails, and the monthly balance (Monatsbilanz)
-for the chosen month (default: current month in `Europe/Berlin` time):
+Übersicht shows the current Giro Kontostand, open Lücken, waiting Prüfen emails, and the net balance for either a
+calendar month (Monatsbilanz, default: current month in `Europe/Berlin` time) or a saved custom inclusive date range
+(Zeitraum, persisted until changed or switched back to Monat):
 
-- Every Transaction of the month on every Account counts, Bargeld included; transfers between Accounts are not recognised.
+- Every Transaction in the selected period on every Account counts, Bargeld included; transfers between Accounts are not
+  recognised.
 - Transactions are grouped by Category; those without one form "Ohne Kategorie".
 - Each group's signed net is incoming minus outgoing; groups that net to zero are omitted.
 - `incomeCents` sums positive-net groups, `expenseCents` sums negative-net groups as a positive magnitude, and

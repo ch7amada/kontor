@@ -1,7 +1,9 @@
 package kontor.core
 
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
+import kotlinx.datetime.plus
 import kotlin.time.Instant
 
 /** Error code when trying to change bank facts of an imported Transaction. */
@@ -232,21 +234,44 @@ data class CategorySpending(
 )
 
 /**
- * The month's overview: signed net total, net Einnahmen and net Ausgaben across categories, and one entry per non-zero
- * Category. [incomeCents] is the sum of positive-net [categories], [expenseCents] is the positive magnitude of
- * negative-net [categories], and [netCents] equals `incomeCents - expenseCents` (and `categories.sumOf { it.netCents }`).
- * [categories] is sorted from largest magnitude to smallest (ties: income before spending, then name).
+ * The time span shown in Übersicht's balance card: either one calendar month or a fixed inclusive custom date range.
+ */
+sealed interface SpendingPeriod {
+    val from: LocalDate
+    val to: LocalDate
+
+    data class Month(val month: YearMonth) : SpendingPeriod {
+        override val from: LocalDate = LocalDate(month.year, month.month, 1)
+        override val to: LocalDate = from.plus(1, DateTimeUnit.MONTH).plus(-1, DateTimeUnit.DAY)
+    }
+
+    data class CustomRange(override val from: LocalDate, override val to: LocalDate) : SpendingPeriod {
+        init {
+            require(from <= to) { "Start date must not be after end date: $from > $to" }
+        }
+    }
+}
+
+/**
+ * The overview for [period]: signed net total, net Einnahmen and net Ausgaben across categories, and one entry per
+ * non-zero Category. [incomeCents] is the sum of positive-net [categories], [expenseCents] is the positive magnitude
+ * of negative-net [categories], and [netCents] equals `incomeCents - expenseCents` (and
+ * `categories.sumOf { it.netCents }`). [categories] is sorted from largest magnitude to smallest (ties: income before
+ * spending, then name).
  */
 data class Spending(
-    val month: YearMonth,
+    val period: SpendingPeriod,
     val currentMonth: YearMonth,
     val netCents: Long = 0,
     val incomeCents: Long = 0,
     val expenseCents: Long = 0,
     val categories: List<CategorySpending> = emptyList(),
-)
+) {
+    /** The selected calendar month when [period] is a [SpendingPeriod.Month]; null for a custom range. */
+    val month: YearMonth? get() = (period as? SpendingPeriod.Month)?.month
+}
 
-/** The Übersicht data. [spending] is for the requested month (default: the current one). */
+/** The Übersicht data. [spending] is for the requested month, or the saved custom range, or the current month. */
 data class Overview(
     val balances: List<AccountBalance> = emptyList(),
     val openGaps: List<Gap> = emptyList(),

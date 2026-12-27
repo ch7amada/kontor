@@ -438,10 +438,25 @@ class KontorService(
         query("SELECT $GAP_COLUMNS FROM gap WHERE id = ?", id) { it.toGap() }.single()
     }
 
+    fun savedOverviewRange(): SpendingPeriod.CustomRange? = db.transaction { loadSavedOverviewRange() }
+
+    fun saveOverviewRange(from: LocalDate, to: LocalDate): SpendingPeriod.CustomRange {
+        if (from > to) {
+            throw KontorException("Das Enddatum darf nicht vor dem Startdatum liegen.", KontorErrorKind.BAD_REQUEST)
+        }
+        val range = SpendingPeriod.CustomRange(from, to)
+        db.transaction { storeOverviewRange(from, to) }
+        return range
+    }
+
+    fun clearOverviewRange() {
+        db.transaction { deleteOverviewRange() }
+    }
+
     fun overview(month: YearMonth? = null): Overview {
         val current = currentMonth(clock)
-        val target = month ?: current
         return db.transaction {
+            val target = month?.let(SpendingPeriod::Month) ?: loadSavedOverviewRange() ?: SpendingPeriod.Month(current)
             val balances = listAccounts().map { currentBalance(it) }
             Overview(
                 balances = balances,

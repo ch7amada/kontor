@@ -41,26 +41,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import kontor.core.AccountKind
 import kontor.core.CreateTransactionRequest
+import kontor.core.DateRangeFormCheck
+import kontor.core.DateRangeFormField
 import kontor.core.Destination
 import kontor.core.Direction
 import kontor.core.Gap
 import kontor.core.Overview
+import kontor.core.SpendingPeriod
 import kontor.core.UmsatzFormCheck
 import kontor.core.UmsatzFormField
+import kontor.core.checkDateRangeForm
 import kontor.core.checkUmsatzForm
 import kontor.core.formatEuro
 import kontor.core.formatGermanDate
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import kotlin.math.abs
 
 /**
- * Übersicht: the current Giro Kontostand, the month's net balance (Einnahmen + Ausgaben, total and per Kategorie,
- * switchable by month), the number of emails waiting in Prüfen and every open Lücke.
+ * Übersicht: the current Giro Kontostand, the period's net balance (Einnahmen + Ausgaben, total and per Kategorie,
+ * switchable by month or a saved custom date range), the number of emails waiting in Prüfen and every open Lücke.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -72,6 +79,7 @@ fun UebersichtScreen(onOpenPruefen: () -> Unit = {}) {
     val reviewCount = rememberKontorQuery { service.reviewCount() }.value
     val overview = overviewQuery.value
     var filling by remember { mutableStateOf<Gap?>(null) }
+    var pickingRange by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     KontorScreen(title = Destination.UEBERSICHT.label, snackbarHostState = snackbarHostState) {
@@ -103,9 +111,46 @@ fun UebersichtScreen(onOpenPruefen: () -> Unit = {}) {
             val reviewWaiting = (reviewCount ?: 0) > 0
             if (reviewWaiting) item(key = "review") { ReviewCountCard(reviewCount!!, onOpenPruefen) }
             data.spending?.let { spending ->
-                item(key = "spending") { SpendingCard(spending, requestedMonth ?: spending.month) { requestedMonth = it } }
+                val shownPeriod = requestedMonth?.let(SpendingPeriod::Month) ?: spending.period
+                item(key = "spending") {
+                    SpendingCard(
+                        spending = spending,
+                        shownPeriod = shownPeriod,
+                        onSelectMonth = { requestedMonth = it },
+                        onSwitchToMonthly = {
+                            scope.launch {
+                                val failed = runKontorAction("Das hat nicht geklappt.") {
+                                    container.service.clearOverviewRange()
+                                    container.notifyChanged()
+                                }
+                                if (failed == null) requestedMonth = null
+                                else snackbarHostState.showSnackbar(failed)
+                            }
+                        },
+                        onPickCustomRange = { pickingRange = true },
+                    )
+                }
             }
             if (!reviewWaiting) reviewCount?.let { count -> item(key = "review") { ReviewCountCard(count, onOpenPruefen) } }
+        }
+    }
+
+    if (pickingRange) {
+        val initialPeriod = requestedMonth?.let(SpendingPeriod::Month) ?: overview?.spending?.period
+        if (initialPeriod != null) {
+            CustomRangeDialog(
+                initialFrom = initialPeriod.from,
+                initialTo = initialPeriod.to,
+                onDismiss = { pickingRange = false },
+                onSave = { from, to ->
+                    container.service.saveOverviewRange(from, to)
+                    container.notifyChanged()
+                    withContext(Dispatchers.Main) {
+                        requestedMonth = null
+                        pickingRange = false
+                    }
+                },
+            )
         }
     }
 
@@ -252,4 +297,94 @@ private fun FillGapDialog(gap: Gap, onDismiss: () -> Unit, onSave: suspend (Loca
         confirmButton = { ConfirmButton("Speichern", onClick = ::submit) },
         dismissButton = { CancelButton(onDismiss) },
     )
+}
+
+private fun DateRangeFormCheck.Invalid?.on(field: DateRangeFormField): String? =
+    this?.problems?.firstOrNull { it.field == field }?.message
+
+private fun DateRangeFormCheck.Invalid?.without(field: DateRangeFormField): DateRangeFormCheck.Invalid? {
+    val left = this?.problems.orEmpty().filterNot { it.field == field }
+    return if (left.isEmpty()) null else DateRangeFormCheck.Invalid(left)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CustomRangeDialog(
+    initialFrom: LocalDate,
+    initialTo: LocalDate,
+    onDismiss: () -> Unit,
+    onSave: suspend (LocalDate, LocalDate) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var from by remember { mutableStateOf(formatGermanDate(initialFrom)) }
+    var to by remember { mutableStateOf(formatGermanDate(initialTo)) }
+    var invalid by remember { mutableStateOf<DateRangeFormCheck.Invalid?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var pickingCalendar by remember { mutableStateOf(false) }
+
+    fun submit() {
+        val valid = when (val check = checkDateRangeForm(from, to)) {
+            is DateRangeFormCheck.Invalid -> { invalid = check; return }
+            is DateRangeFormCheck.Valid -> check
+        }
+        invalid = null
+        error = null
+        scope.launch { error = runKontorAction { onSave(valid.from, valid.to) } }
+    }
+
+    KontorDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(KontorIcons.CalendarMonth, contentDescription = null) },
+        title = { DialogTitle("Zeitraum wählen") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                DateField(
+                    date = from,
+                    onDate = {
+                        from = it
+                        invalid = invalid.without(DateRangeFormField.FROM).without(DateRangeFormField.TO)
+                    },
+                    label = "Von",
+                    error = invalid.on(DateRangeFormField.FROM),
+                    imeAction = ImeAction.Next,
+                )
+                DateField(
+                    date = to,
+                    onDate = {
+                        to = it
+                        invalid = invalid.without(DateRangeFormField.TO)
+                    },
+                    label = "Bis",
+                    error = invalid.on(DateRangeFormField.TO),
+                    imeAction = ImeAction.Done,
+                )
+                OutlinedButton(
+                    onClick = { pickingCalendar = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    shapes = ButtonDefaults.shapes(),
+                ) {
+                    Icon(KontorIcons.CalendarMonth, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                    Text("Zeitraum im Kalender wählen")
+                }
+                DialogStatus(error)
+            }
+        },
+        confirmButton = { ConfirmButton("Speichern", onClick = ::submit) },
+        dismissButton = { CancelButton(onDismiss) },
+    )
+
+    if (pickingCalendar) {
+        DateRangePickerFor(
+            from = from,
+            to = to,
+            onPick = { pickedFrom, pickedTo ->
+                from = formatGermanDate(pickedFrom)
+                to = formatGermanDate(pickedTo)
+                invalid = null
+                error = null
+            },
+            onDismiss = { pickingCalendar = false },
+        )
+    }
 }

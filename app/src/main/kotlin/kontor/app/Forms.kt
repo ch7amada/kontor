@@ -13,6 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -22,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -215,6 +217,54 @@ private fun DatePickerFor(date: String, onPick: (String) -> Unit, onDismiss: () 
             state,
             title = { Text("Datum wählen", Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
             headline = { Text(picked?.let(::formatGermanDate) ?: DATE_HINT, Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp)) },
+            showModeToggle = false,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DateRangePickerFor(
+    from: String,
+    to: String,
+    onPick: (LocalDate, LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val initialFrom = remember { parseGermanOrIsoDate(from) }
+    val initialTo = remember { parseGermanOrIsoDate(to) }
+    val validOrder = initialFrom != null && initialTo != null && initialFrom <= initialTo
+    val state = rememberDateRangePickerState(
+        initialSelectedStartDateMillis = initialFrom?.toPickerMillis(),
+        initialSelectedEndDateMillis = if (validOrder) initialTo.toPickerMillis() else null,
+    )
+    val start = state.selectedStartDateMillis?.let(::pickerDate)
+    val end = state.selectedEndDateMillis?.let(::pickerDate)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            ConfirmButton(
+                "Übernehmen",
+                onClick = {
+                    if (start != null && end != null) onPick(start, end)
+                    onDismiss()
+                },
+                enabled = start != null && end != null,
+            )
+        },
+        dismissButton = { CancelButton(onDismiss) },
+    ) {
+        DateRangePicker(
+            state = state,
+            modifier = Modifier.weight(1f, fill = false),
+            title = { Text("Zeitraum wählen", Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+            headline = {
+                val label = when {
+                    start != null && end != null -> "${formatGermanDate(start)} – ${formatGermanDate(end)}"
+                    start != null -> "${formatGermanDate(start)} – $DATE_HINT"
+                    else -> "$DATE_HINT – $DATE_HINT"
+                }
+                Text(label, Modifier.padding(start = 24.dp, end = 12.dp, bottom = 12.dp))
+            },
             showModeToggle = false,
         )
     }
