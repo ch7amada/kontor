@@ -31,6 +31,7 @@ import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItemShapes
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +47,7 @@ import androidx.compose.material3.ToggleFloatingActionButtonDefaults.animateIcon
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +72,7 @@ import kontor.core.Account
 import kontor.core.AccountKind
 import kontor.core.Category
 import kontor.core.CreateTransactionRequest
+import kontor.core.DayGroup
 import kontor.core.Destination
 import kontor.core.Direction
 import kontor.core.Origin
@@ -95,6 +98,13 @@ import kotlinx.datetime.todayIn
 import kotlin.math.abs
 import kotlin.time.Clock
 
+/** What Umsätze shows, prepared off the main thread. [days] holds the Transactions grouped by day, newest first. */
+private data class TransactionList(val days: List<DayGroup>) {
+    val months: Set<String> = days.mapTo(LinkedHashSet()) { monthKey(it.date) }
+}
+
+private val EmptyTransactionList = TransactionList(emptyList())
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UmsaetzeScreen() {
@@ -112,15 +122,16 @@ fun UmsaetzeScreen() {
         searchTerm = query.trim()
     }
     val transactionsQuery = rememberKontorQuery(monthFilter, categoryFilter, accountFilter, searchTerm) {
-        service.transactions(
+        val transactions = service.transactions(
             month = monthFilter,
             categoryId = categoryFilter,
             accountId = accountFilter,
             query = searchTerm.takeIf { it.isNotEmpty() },
         )
+        TransactionList(groupByDay(transactions))
     }
     val accounts = accountsQuery.value.orEmpty()
-    val transactions = transactionsQuery.value.orEmpty()
+    val list = transactionsQuery.value ?: EmptyTransactionList
     val categories = categoriesQuery.value.orEmpty()
     val categoryNames = remember(categories) { categories.associate { it.id to it.name } }
     val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
@@ -130,11 +141,13 @@ fun UmsaetzeScreen() {
     var knownMonths by remember { mutableStateOf<Set<String>>(emptySet()) }
     val filtered = searchTerm.isNotEmpty() || query.isNotBlank() || monthFilter != null || categoryFilter != null || accountFilter != null
 
-    LaunchedEffect(transactions) { knownMonths = knownMonths + transactions.map { monthKey(it.date) } }
+    LaunchedEffect(list) { knownMonths = knownMonths + list.months }
     BackHandler(enabled = menuExpanded) { menuExpanded = false }
 
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
-    val days = remember(transactions) { groupByDay(transactions) }
+    val categoryOptions = remember(categories) { categories.map { it.id to it.name } }
+    val monthOptions = remember(knownMonths) { knownMonths.sortedDescending().map { it to formatMonthLabel(it) } }
+    val accountOptions = remember(accounts) { accounts.map { it.id to it.name } }
     val bargeld = accounts.firstOrNull { it.kind == AccountKind.CASH }
     val listState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -158,9 +171,9 @@ fun UmsaetzeScreen() {
         }
     }
     LaunchedEffect(monthFilter, categoryFilter, accountFilter, searchTerm) { scrollTo = null }
-    LaunchedEffect(scrollTo, days) {
+    LaunchedEffect(scrollTo, list) {
         val target = scrollTo ?: return@LaunchedEffect
-        val dayIndex = days.indexOfFirst { day -> day.transactions.any { it.id == target } }
+        val dayIndex = list.days.indexOfFirst { day -> day.transactions.any { it.id == target } }
         if (dayIndex < 0) return@LaunchedEffect
         scrollTo = null
         listState.animateScrollToItem(2 * dayIndex)
@@ -183,8 +196,9 @@ fun UmsaetzeScreen() {
                             onCheckedChange = { menuExpanded = it },
                             containerColor = ToggleFloatingActionButtonDefaults.containerColor(),
                         ) {
+                            val icon by remember { derivedStateOf { if (checkedProgress > 0.5f) KontorIcons.Close else KontorIcons.Add } }
                             Icon(
-                                if (checkedProgress > 0.5f) KontorIcons.Close else KontorIcons.Add,
+                                icon,
                                 contentDescription = "Neuer Umsatz",
                                 modifier = Modifier.animateIcon({ checkedProgress }, color = ToggleFloatingActionButtonDefaults.iconColor()),
                             )
@@ -223,21 +237,21 @@ fun UmsaetzeScreen() {
                     FilterDropdown(
                         label = "Kategorie",
                         allLabel = "Alle Kategorien",
-                        options = categories.map { it.id to it.name },
+                        options = categoryOptions,
                         selected = categoryFilter,
                         onSelect = { categoryFilter = it },
                     )
                     FilterDropdown(
                         label = "Monat",
                         allLabel = "Alle Monate",
-                        options = knownMonths.sortedDescending().map { it to formatMonthLabel(it) },
+                        options = monthOptions,
                         selected = monthFilter,
                         onSelect = { monthFilter = it },
                     )
                     FilterDropdown(
                         label = "Konto",
                         allLabel = "Alle Konten",
-                        options = accounts.map { it.id to it.name },
+                        options = accountOptions,
                         selected = accountFilter,
                         onSelect = { accountFilter = it },
                     )
@@ -246,8 +260,8 @@ fun UmsaetzeScreen() {
         },
     ) {
         when {
-            transactionsQuery.loading && transactionsQuery.value == null -> item(key = "state") { LoadingBlock() }
-            transactions.isEmpty() -> item(key = "state") {
+            transactionsQuery.loading && transactionsQuery.value == null -> item(key = "state", contentType = "state") { LoadingBlock() }
+            list.days.isEmpty() -> item(key = "state", contentType = "state") {
                 if (filtered) {
                     StatusBlock(
                         icon = KontorIcons.Search,
@@ -264,36 +278,20 @@ fun UmsaetzeScreen() {
                 }
             }
         }
-        days.forEach { day ->
-            item(key = "day-${day.date}") {
+        // One item per day, not per row: a day is short, and measured scrolling is a quarter cheaper this way.
+        list.days.forEach { day ->
+            item(key = "day-${day.date}", contentType = "day") {
                 DayHeader(formatDayLabel(day.date, today), day.transactions.sumOf { it.amountCents })
             }
-            item(key = "group-${day.date}") {
+            item(key = "group-${day.date}", contentType = "group") {
                 SegmentedGroup(day.transactions, Modifier.animateItem()) { tx, shapes ->
-                    SegmentedListItem(
-                        onClick = { editing = tx },
+                    TransactionRow(
+                        tx = tx,
+                        categoryName = tx.categoryId?.let { categoryNames[it] },
+                        accountName = accountNames[tx.accountId],
                         shapes = shapes,
-                        colors = groupRowColors(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        leadingContent = { NameAvatar(tx.merchant, AvatarKind.MERCHANT) },
-                        supportingContent = {
-                            val categoryName = tx.categoryId?.let { categoryNames[it] }
-                            val settled = categoryName != null
-                            val details = listOfNotNull(
-                                categoryName.takeIf { settled },
-                                accountNames[tx.accountId],
-                                tx.originalAmount?.let { "Original ${formatOriginalAmount(it)}" },
-                                tx.note,
-                            ).joinToString(" · ")
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (!settled) CategoryTag(null)
-                                Text(details, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        },
-                        trailingContent = { AmountText(tx.amountCents, tx.direction) },
-                    ) {
-                        Text(tx.merchant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+                        onClick = { editing = tx },
+                    )
                 }
             }
         }
@@ -375,6 +373,41 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
             unfocusedIndicatorColor = Color.Transparent,
         ),
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun TransactionRow(
+    tx: Transaction,
+    categoryName: String?,
+    accountName: String?,
+    shapes: ListItemShapes,
+    onClick: () -> Unit,
+) {
+    SegmentedListItem(
+        onClick = onClick,
+        shapes = shapes,
+        colors = groupRowColors(),
+        verticalAlignment = Alignment.CenterVertically,
+        leadingContent = { NameAvatar(tx.merchant, AvatarKind.MERCHANT) },
+        supportingContent = {
+            val details = remember(tx, categoryName, accountName) {
+                listOfNotNull(
+                    categoryName,
+                    accountName,
+                    tx.originalAmount?.let { "Original ${formatOriginalAmount(it)}" },
+                    tx.note,
+                ).joinToString(" · ")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (categoryName == null) CategoryTag(null)
+                Text(details, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        trailingContent = { AmountText(tx.amountCents, tx.direction) },
+    ) {
+        Text(tx.merchant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

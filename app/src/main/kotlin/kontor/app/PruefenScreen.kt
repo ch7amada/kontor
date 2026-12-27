@@ -74,10 +74,10 @@ fun PruefenScreen() {
         title = Destination.PRUEFEN.label,
         snackbarHostState = snackbarHostState,
     ) {
-        actionError?.let { item(key = "error") { ErrorText(it) } }
+        actionError?.let { item(key = "error", contentType = "error") { ErrorText(it) } }
         when {
-            emailsQuery.loading && emailsQuery.value == null -> item(key = "state") { LoadingBlock() }
-            emails.isEmpty() -> item(key = "state") {
+            emailsQuery.loading && emailsQuery.value == null -> item(key = "state", contentType = "state") { LoadingBlock() }
+            emails.isEmpty() -> item(key = "state", contentType = "state") {
                 StatusBlock(
                     icon = KontorIcons.Check,
                     title = "Alles erledigt",
@@ -88,8 +88,8 @@ fun PruefenScreen() {
                 )
             }
             else -> {
-                item(key = "emails-header") { SectionHeader("Nicht lesbare E-Mails", emails.size) }
-                items(emails, key = { "email-${it.id}" }) { email ->
+                item(key = "emails-header", contentType = "header") { SectionHeader("Nicht lesbare E-Mails", emails.size) }
+                items(emails, key = { "email-${it.id}" }, contentType = { "email" }) { email ->
                     ReviewEmailCard(email, Modifier.animateItem(), onResolve = { resolving = email }, onDismiss = { dismissing = email })
                 }
             }

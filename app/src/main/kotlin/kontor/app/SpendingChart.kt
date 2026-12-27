@@ -7,20 +7,18 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,17 +33,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -242,7 +242,7 @@ private fun SummaryTile(
 @Composable
 private fun CategoryBar(category: CategorySpending, fraction: Float, incomeCents: Long, expenseCents: Long, modifier: Modifier = Modifier) {
     val target = fraction.coerceIn(0.03f, 1f)
-    val animated by animateFloatAsState(target, MaterialTheme.motionScheme.slowSpatialSpec(), label = "bar")
+    val animated = animateFloatAsState(target, MaterialTheme.motionScheme.slowSpatialSpec(), label = "bar")
     val uncategorized = category.categoryId == null
     val income = category.netCents > 0
     val colors = MaterialTheme.colorScheme
@@ -281,10 +281,15 @@ private fun CategoryBar(category: CategorySpending, fraction: Float, incomeCents
                     color = if (income) colors.incomeColor else colors.onSurface,
                 )
             }
+            val track = colors.surfaceContainerHighest
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).height(8.dp).background(colors.surfaceContainerHighest, CircleShape)) {
-                    Box(Modifier.fillMaxWidth(animated).fillMaxHeight().background(fill, CircleShape))
-                }
+                Spacer(
+                    Modifier.weight(1f).height(8.dp).drawBehind {
+                        drawPill(track, size.width)
+                        // Read here so the animation only redraws the bar. The spring overshoots, hence the limit.
+                        drawPill(fill, size.width * animated.value.coerceIn(0f, 1f))
+                    },
+                )
                 // As wide as the widest share, so every bar has the same track length.
                 Text(
                     "${categorySharePercent(category, incomeCents, expenseCents)} %",
@@ -298,6 +303,9 @@ private fun CategoryBar(category: CategorySpending, fraction: Float, incomeCents
         }
     }
 }
+
+private fun DrawScope.drawPill(color: Color, width: Float) =
+    drawRoundRect(color, size = Size(width, size.height), cornerRadius = CornerRadius(minOf(width, size.height) / 2))
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

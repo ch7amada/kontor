@@ -4,12 +4,13 @@ A local-first finance manager app for Android. See `GLOSSARY.md` for the domain 
 
 ## Modules
 
-Two Gradle modules (ADR-0007):
+Two Gradle modules (ADR-0007), plus one that only builds a profile for `app`:
 
 | Module | What |
 |---|---|
 | `core` | Pure Kotlin JVM library: domain models, money/date helpers, SQLite persistence (`SqlDatabase`), Sparkasse email Extraction, Balance & Gap reconciliation, monthly Spending, `KontorService`, and the IMAP `Mailbox` adapter. |
 | `app` | Android application (`com.android.application`, Jetpack Compose Material 3 Expressive): local `AndroidSqlDatabase`, Keystore-encrypted Mailbox settings, WorkManager periodic Pulls, SQLite backup export/import, and the four screens (Übersicht, Umsätze, Prüfen, Einstellungen). |
+| `baselineprofile` | Drives the app on a device to record its Baseline Profile (code Android compiles ahead of time). Not part of the APK. |
 
 ## Install
 
@@ -23,6 +24,16 @@ Needs JDK 21 and, for the APK, the Android SDK (API 37).
 ./gradlew :core:test           # JVM unit & integration tests (temporary SQLite, FakeMailbox, GreenMail IMAP, controllable clock)
 ./gradlew :app:assembleDebug   # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:assembleRelease # signed release APK when ~/.local/share/kontor/android-signing/{kontor.p12,password} is present
+```
+
+Release builds are shrunk by R8; `app/proguard-rules.pro` keeps the mail library, which finds its classes by name.
+
+The Baseline Profile in `app/src/release/generated/baselineProfiles/` is checked in. Regenerate it after larger UI
+changes, with an emulator or a rooted device attached. Use one without real data: the run may uninstall the app.
+`ANDROID_SERIAL` picks the device if several are attached:
+
+```
+ANDROID_SERIAL=emulator-5554 ./gradlew :app:generateReleaseBaselineProfile
 ```
 
 ## Importing Kontowecker emails

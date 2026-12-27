@@ -2,6 +2,8 @@ package kontor.core
 
 import jakarta.mail.Session
 import jakarta.mail.internet.MimeMessage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import java.nio.file.Path
@@ -469,7 +471,7 @@ class KontorService(
     // --- Mailbox status & Pull ----------------------------------------------------------------------------------
 
     suspend fun status(checkConnection: Boolean = true, forceConnectionCheck: Boolean = false): KontorStatus {
-        val count = reviewCount()
+        val count = withContext(Dispatchers.IO) { reviewCount() }
         val connection = if (checkConnection) pullService.connection(forceRefresh = forceConnectionCheck) else null
         return KontorStatus(mailbox = pullService.status(count), mailboxConnection = connection)
     }
