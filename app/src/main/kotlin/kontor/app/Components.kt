@@ -204,11 +204,12 @@ fun ShapeIcon(
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val avatarPolygons: List<RoundedPolygon>
-    get() = listOf(
+private val avatarPolygons: List<RoundedPolygon> by lazy(LazyThreadSafetyMode.NONE) {
+    listOf(
         MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Sunny, MaterialShapes.Cookie6Sided,
         MaterialShapes.Pentagon, MaterialShapes.Gem, MaterialShapes.Arch, MaterialShapes.SoftBurst,
     )
+}
 
 private fun stableHash(key: String): Int = key.fold(7) { acc, c -> acc * 31 + c.code } and Int.MAX_VALUE
 

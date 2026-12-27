@@ -158,7 +158,7 @@ fun EinstellungenScreen() {
     }
 
     KontorScreen(title = Destination.EINSTELLUNGEN.label, snackbarHostState = snackbarHostState) {
-        item(key = "mailbox") {
+        item(key = "mailbox", contentType = "mailbox") {
             PostfachCard(
                 config = storedMailbox,
                 status = mailboxStatus,
@@ -171,9 +171,9 @@ fun EinstellungenScreen() {
             )
         }
 
-        item(key = "rules-header") { SectionHeader("Importregeln", rules?.size) }
-        if (rules?.isEmpty() == true) item(key = "rules-empty") { EmptyHint("Noch keine Importregeln. Sie legen fest, welche E-Mails Kontor liest.") }
-        item(key = "rules") {
+        item(key = "rules-header", contentType = "header") { SectionHeader("Importregeln", rules?.size) }
+        if (rules?.isEmpty() == true) item(key = "rules-empty", contentType = "hint") { EmptyHint("Noch keine Importregeln. Sie legen fest, welche E-Mails Kontor liest.") }
+        item(key = "rules", contentType = "rules") {
             SegmentedGroup(
                 rules.orEmpty(),
                 footer = { shapes -> AddRow("Importregel hinzufügen", shapes, enabled = accounts.isNotEmpty()) { adding = true } },
@@ -199,9 +199,9 @@ fun EinstellungenScreen() {
             }
         }
 
-        item(key = "categories-header") { SectionHeader("Kategorien", categories?.size) }
-        if (categories?.isEmpty() == true) item(key = "categories-empty") { EmptyHint("Noch keine Kategorien.") }
-        item(key = "categories") {
+        item(key = "categories-header", contentType = "header") { SectionHeader("Kategorien", categories?.size) }
+        if (categories?.isEmpty() == true) item(key = "categories-empty", contentType = "hint") { EmptyHint("Noch keine Kategorien.") }
+        item(key = "categories", contentType = "categories") {
             SegmentedGroup(
                 categories.orEmpty(),
                 footer = { shapes -> AddRow("Kategorie hinzufügen", shapes) { categoryDialog = CategoryDialogState.Add } },
@@ -218,12 +218,12 @@ fun EinstellungenScreen() {
             }
         }
 
-        item(key = "merchants-header") { SectionHeader("Händler-Kategorien", merchantCategories?.size) }
-        item(key = "merchants-hint") {
+        item(key = "merchants-header", contentType = "header") { SectionHeader("Händler-Kategorien", merchantCategories?.size) }
+        item(key = "merchants-hint", contentType = "hint") {
             EmptyHint("Gibst du einem Umsatz eine Kategorie, bekommen bestehende Umsätze desselben Händlers ohne Kategorie und neue Umsätze sie automatisch.")
         }
-        if (merchantCategories?.isEmpty() == true) item(key = "merchants-empty") { EmptyHint("Noch keine Händler-Kategorien.") }
-        item(key = "merchants") {
+        if (merchantCategories?.isEmpty() == true) item(key = "merchants-empty", contentType = "hint") { EmptyHint("Noch keine Händler-Kategorien.") }
+        item(key = "merchants", contentType = "merchants") {
             SegmentedGroup(merchantCategories.orEmpty()) { entry, shapes ->
                 SegmentedListItem(
                     onClick = { changingMerchant = entry },
@@ -238,8 +238,8 @@ fun EinstellungenScreen() {
             }
         }
 
-        item(key = "database-header") { SectionHeader("Datenbank") }
-        item(key = "database") {
+        item(key = "database-header", contentType = "header") { SectionHeader("Datenbank") }
+        item(key = "database", contentType = "database") {
             val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
             val actions = listOf(
                 DatabaseAction(

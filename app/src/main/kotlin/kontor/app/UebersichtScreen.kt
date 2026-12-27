@@ -1,5 +1,6 @@
 package kontor.app
 
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -78,19 +79,20 @@ fun UebersichtScreen(onOpenPruefen: () -> Unit = {}) {
     val overviewQuery = rememberKontorQuery(requestedMonth) { service.overview(requestedMonth) }
     val reviewCount = rememberKontorQuery { service.reviewCount() }.value
     val overview = overviewQuery.value
+    ReportDrawnWhen { overview != null }
     var filling by remember { mutableStateOf<Gap?>(null) }
     var pickingRange by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     KontorScreen(title = Destination.UEBERSICHT.label, snackbarHostState = snackbarHostState) {
         if (overview == null) {
-            item(key = "state") { LoadingBlock() }
+            item(key = "state", contentType = "state") { LoadingBlock() }
         }
         overview?.let { data ->
-            item(key = "balance") { KontostandCard(data) }
+            item(key = "balance", contentType = "balance") { KontostandCard(data) }
             if (data.openGaps.isNotEmpty()) {
-                item(key = "gaps-header") { SectionHeader("Lücken", data.openGaps.size) }
-                items(data.openGaps, key = { "gap-${it.id}" }) { gap ->
+                item(key = "gaps-header", contentType = "header") { SectionHeader("Lücken", data.openGaps.size) }
+                items(data.openGaps, key = { "gap-${it.id}" }, contentType = { "gap" }) { gap ->
                     LueckeCard(
                         gap = gap,
                         modifier = Modifier.animateItem(),
@@ -109,10 +111,10 @@ fun UebersichtScreen(onOpenPruefen: () -> Unit = {}) {
                 }
             }
             val reviewWaiting = (reviewCount ?: 0) > 0
-            if (reviewWaiting) item(key = "review") { ReviewCountCard(reviewCount!!, onOpenPruefen) }
+            if (reviewWaiting) item(key = "review", contentType = "review") { ReviewCountCard(reviewCount!!, onOpenPruefen) }
             data.spending?.let { spending ->
                 val shownPeriod = requestedMonth?.let(SpendingPeriod::Month) ?: spending.period
-                item(key = "spending") {
+                item(key = "spending", contentType = "spending") {
                     SpendingCard(
                         spending = spending,
                         shownPeriod = shownPeriod,
@@ -131,7 +133,7 @@ fun UebersichtScreen(onOpenPruefen: () -> Unit = {}) {
                     )
                 }
             }
-            if (!reviewWaiting) reviewCount?.let { count -> item(key = "review") { ReviewCountCard(count, onOpenPruefen) } }
+            if (!reviewWaiting) reviewCount?.let { count -> item(key = "review", contentType = "review") { ReviewCountCard(count, onOpenPruefen) } }
         }
     }
 

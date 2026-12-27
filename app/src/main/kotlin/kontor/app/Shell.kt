@@ -9,7 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
@@ -109,10 +110,11 @@ fun Shell() {
         }
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val useRail = maxWidth >= RailMinWidth
+    val windowWidth = LocalWindowInfo.current.containerDpSize.width
+    Box(Modifier.fillMaxSize()) {
+        val useRail = windowWidth >= RailMinWidth
         val railState = rememberWideNavigationRailState(
-            if (maxWidth >= ExpandedRailMinWidth) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
+            if (windowWidth >= ExpandedRailMinWidth) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
         )
         val railScope = rememberCoroutineScope()
         val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded

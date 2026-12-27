@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -17,7 +18,10 @@ import kotlinx.coroutines.withContext
 /** The local Kontor container provided at the root of [App]. */
 val LocalKontor = staticCompositionLocalOf<KontorContainer> { error("No KontorContainer provided") }
 
-/** The result of an asynchronous local query. Keeps its last [value] while reloading so screens never flash empty. */
+/**
+ * The result of an asynchronous local query. [loading] is true only until the first result; later reloads keep showing
+ * the last [value] so screens never flash empty.
+ */
 data class QueryState<T>(
     val value: T? = null,
     val loading: Boolean = true,
@@ -30,11 +34,14 @@ data class QueryState<T>(
 fun <T> rememberKontorQuery(vararg keys: Any?, load: suspend KontorContainer.() -> T): QueryState<T> {
     val container = LocalKontor.current
     val version by container.dataVersion.collectAsState()
-    var state by remember { mutableStateOf(QueryState<T>()) }
+    var state by remember { mutableStateOf(QueryState<T>(), referentialEqualityPolicy()) }
     LaunchedEffect(container, version, *keys) {
-        state = state.copy(loading = true)
-        val result = withContext(Dispatchers.IO) { container.load() }
-        state = QueryState(value = result, loading = false)
+        val current = state
+        // Compared off the main thread: an unchanged result keeps the old instance and recomposes nothing.
+        state = withContext(Dispatchers.IO) {
+            val loaded = QueryState(value = container.load(), loading = false)
+            if (loaded == current) current else loaded
+        }
     }
     return state
 }

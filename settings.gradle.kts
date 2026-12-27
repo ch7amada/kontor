@@ -24,4 +24,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "kontor"
-include(":core", ":app")
+include(":core", ":app", ":baselineprofile")
