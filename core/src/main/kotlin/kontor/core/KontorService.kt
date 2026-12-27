@@ -17,7 +17,7 @@ import kotlin.time.Instant
 private val MONTH_PATTERN = Regex("""\d{4}-(0[1-9]|1[0-2])""")
 
 private const val TRANSACTION_COLUMNS =
-    "id, account_id, date, amount_cents, merchant, note, origin, created_at, category_id, email_id, original_amount_minor, original_currency"
+    "id, account_id, date, amount_cents, merchant, note, origin, created_at, category_id, email_id, original_amount_minor, original_currency, category_exception"
 
 /**
  * The complete local domain service for Kontor: accounts, transactions, categories, merchant categories,
@@ -171,6 +171,7 @@ class KontorService(
                 request.categoryId != null -> request.categoryId
                 else -> current.categoryId
             }
+            val newException = request.categoryException ?: current.categoryException
             val newNote = if (request.note != null) request.note.trim().takeIf { it.isNotEmpty() } else current.note
             val newAccount = if (imported) current.accountId else request.accountId ?: current.accountId
             val newDate = if (imported) current.date else request.date ?: current.date
@@ -189,7 +190,7 @@ class KontorService(
 
             update(
                 "UPDATE transaction_ SET category_id = ?, note = ?, account_id = ?, date = ?, amount_cents = ?, " +
-                    "merchant = ?, original_amount_minor = ?, original_currency = ? WHERE id = ?",
+                    "merchant = ?, original_amount_minor = ?, original_currency = ?, category_exception = ? WHERE id = ?",
                 newCategory,
                 newNote,
                 newAccount,
@@ -198,14 +199,17 @@ class KontorService(
                 newMerchant,
                 newOriginal?.amountMinor,
                 newOriginal?.currency,
+                if (newException) 1 else 0,
                 id,
             )
 
             // Only an explicit Category change teaches the Merchant Category under the Merchant as saved.
             // Also fill in other still-uncategorized Transactions of the same Merchant whenever the
             // Category changed, or matches the Merchant's saved Merchant Category.
-            if (request.categoryId != null && newCategory != null) {
-                if (newCategory != current.categoryId) {
+            // A Category Exception does neither; ending one counts as a Category change.
+            val exceptionEnded = current.categoryException && !newException
+            if (!newException && newCategory != null && (request.categoryId != null || exceptionEnded)) {
+                if (newCategory != current.categoryId || exceptionEnded) {
                     rememberMerchantCategory(newMerchant, newCategory)
                     categorizeUncategorizedMerchantTransactions(newMerchant, newCategory)
                 } else if (categoryForMerchant(newMerchant) == newCategory) {
@@ -519,6 +523,7 @@ class KontorService(
             categoryId = getLongOrNull(8),
             emailId = getLongOrNull(9),
             originalAmount = if (minor != null && currency != null) OriginalAmount(minor, currency) else null,
+            categoryException = getLong(12) != 0L,
         )
     }
 

@@ -64,6 +64,8 @@ data class Transaction(
     val emailId: Long? = null,
     /** The Original Amount, if the owner entered one; never part of any total. */
     val originalAmount: OriginalAmount? = null,
+    /** True when its Category is a Category Exception: independent of the Merchant Category, in both directions. */
+    val categoryException: Boolean = false,
 )
 
 /** A Category (Kategorie). The list is flat; the id stays stable when it is renamed. */
@@ -75,7 +77,10 @@ data class Category(val id: Long, val name: String)
  * (sending both [categoryId] and [clearCategory] is rejected), [clearOriginalAmount] removes the Original Amount
  * (likewise rejected together with [originalAmount]).
  *
- * [categoryId] and [note] can be edited on every Transaction. The other fields (bank facts, and the Original Amount)
+ * [categoryException] decides whether the Category stays with this Transaction alone (true) or is also taught as the
+ * Merchant Category (false). Turning it off teaches the Transaction's Category even when [categoryId] is unchanged.
+ *
+ * [categoryId], [categoryException] and [note] can be edited on every Transaction. The other fields (bank facts, and the Original Amount)
  * can be edited on manual Transactions only; on an imported one (origin [Origin.EMAIL]) changing one of them throws
  * [KontorException] with [IMPORTED_FIELD_LOCKED] (the unchanged value may be resent).
  * As in [CreateTransactionRequest], [amountCents] is the positive magnitude and [direction] decides the sign.
@@ -91,6 +96,7 @@ data class UpdateTransactionRequest(
     val merchant: String? = null,
     val originalAmount: OriginalAmount? = null,
     val clearOriginalAmount: Boolean = false,
+    val categoryException: Boolean? = null,
 )
 
 /** A Merchant Category: existing uncategorized and new Transactions of [merchant] (exact string) get [categoryId]. */

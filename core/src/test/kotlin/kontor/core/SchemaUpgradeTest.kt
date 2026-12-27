@@ -32,6 +32,7 @@ class SchemaUpgradeTest {
             runKontor(file) {
                 assertEquals(9, service.categories().size)
                 assertEquals(null, service.transactions().single().categoryId)
+                assertEquals(false, service.transactions().single().categoryException)
                 val accounts = service.accounts()
                 assertEquals(listOf("Giro" to AccountKind.GIRO, "Bargeld" to AccountKind.CASH), accounts.map { it.name to it.kind })
                 val giro = accounts.single { it.kind == AccountKind.GIRO }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -38,6 +39,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -65,6 +67,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -524,6 +527,7 @@ private fun UmsatzDialog(
     val scope = rememberCoroutineScope()
     val imported = tx.origin == Origin.EMAIL
     var categoryId by remember { mutableStateOf(tx.categoryId) }
+    var categoryException by remember { mutableStateOf(tx.categoryException) }
     var note by remember { mutableStateOf(tx.note ?: "") }
     var direction by remember { mutableStateOf(tx.direction) }
     var amount by remember { mutableStateOf(formatEuro(abs(tx.amountCents)).removeSuffix(" €")) }
@@ -538,7 +542,9 @@ private fun UmsatzDialog(
     val noteFocus = remember { FocusRequester() }
 
     fun submit() {
-        val categoryPart = UpdateTransactionRequest(categoryId = categoryId, clearCategory = categoryId == null, note = note.trim())
+        val categoryPart = UpdateTransactionRequest(
+            categoryId = categoryId, clearCategory = categoryId == null, note = note.trim(), categoryException = categoryException,
+        )
         if (imported) {
             scope.launch { error = runKontorAction { onSave(categoryPart) } }
             return
@@ -595,6 +601,7 @@ private fun UmsatzDialog(
                 }
                 Text("Kategorie", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 CategoryChips(categories, categoryId, { categoryId = it }, allowNone = true)
+                CategoryExceptionSwitch(categoryException, { categoryException = it })
                 NoteField(note, { note = it }, Modifier.focusRequester(noteFocus))
                 DialogStatus(error)
                 OutlinedButton(
@@ -638,6 +645,26 @@ private fun UmsatzDialog(
             },
             dismissButton = { CancelButton { confirmDelete = false } },
         )
+    }
+}
+
+/** Keeps the chosen Kategorie on this one Umsatz, so the Händler-Kategorie neither learns from it nor changes it. */
+@Composable
+private fun CategoryExceptionSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onCheckedChange).padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Ausnahme", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Kategorie gilt nur für diesen Umsatz, nicht für andere Umsätze dieses Händlers.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
