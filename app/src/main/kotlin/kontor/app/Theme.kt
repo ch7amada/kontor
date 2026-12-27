@@ -7,10 +7,9 @@ import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -25,9 +24,6 @@ import kontor.android.R
 /** The one fixed seed color (Indigo); Kontor derives its whole palette from it. No dynamic color. */
 val KontorSeedColor = Color(0xFF4F5BD5)
 
-/** Fill and letter color pairs for avatars, one per palette (primary, secondary, tertiary); see [NameAvatar]. */
-val LocalAvatarColors = staticCompositionLocalOf<List<Pair<Color, Color>>> { emptyList() }
-
 private val GoogleSansFlex = FontFamily(
     Font(R.font.google_sans_flex_regular, FontWeight.Normal),
     Font(R.font.google_sans_flex_medium, FontWeight.Medium),
@@ -36,36 +32,67 @@ private val GoogleSansFlex = FontFamily(
 
 /**
  * Material 3 Expressive theme following the system light/dark setting.
- * The palette is the 2025 color spec in the Expressive style: indigo primary, lavender and lime accents.
+ * Indigo primary and lime tertiary come from the 2025 Expressive palette; secondary, surfaces and outlines come from
+ * the calmer Tonal Spot palette of the same seed, so lime is left to mean income or "needs your attention".
  * All text is set in Google Sans Flex, the Expressive brand face.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun KontorTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-    val scheme = remember(darkTheme) {
-        DynamicScheme(KontorSeedColor, darkTheme, style = PaletteStyle.Expressive, specVersion = ColorSpec.SpecVersion.SPEC_2025)
+    val expressive = remember(darkTheme) { seedScheme(darkTheme, PaletteStyle.Expressive) }
+    val calm = remember(darkTheme) { seedScheme(darkTheme, PaletteStyle.TonalSpot) }
+    val colorScheme = remember(expressive, calm) {
+        expressive.toColorScheme().withCalmNeutrals(calm.toColorScheme())
+            .let { if (darkTheme) it.withReadableDarkContainers(expressive, calm.secondaryPalette) else it }
     }
-    val secondaryPalette = remember(scheme) {
-        if (darkTheme) {
-            DynamicScheme(KontorSeedColor, true, style = PaletteStyle.TonalSpot, specVersion = ColorSpec.SpecVersion.SPEC_2025).secondaryPalette
-        } else {
-            scheme.secondaryPalette
-        }
-    }
-    val colorScheme = remember(scheme) {
-        scheme.toColorScheme().let { if (darkTheme) it.withReadableDarkContainers(scheme, secondaryPalette) else it }
-    }
-    val avatarColors = remember(scheme) { avatarColors(scheme, secondaryPalette, darkTheme) }
     val typography = remember { Typography().withFamily(GoogleSansFlex) }
-    CompositionLocalProvider(LocalAvatarColors provides avatarColors) {
-        MaterialExpressiveTheme(
-            colorScheme = colorScheme,
-            motionScheme = MotionScheme.expressive(),
-            typography = typography,
-            content = content,
-        )
-    }
+    MaterialExpressiveTheme(
+        colorScheme = colorScheme,
+        motionScheme = MotionScheme.expressive(),
+        typography = typography,
+        content = content,
+    )
 }
+
+private fun seedScheme(dark: Boolean, style: PaletteStyle) =
+    DynamicScheme(KontorSeedColor, dark, style = style, specVersion = ColorSpec.SpecVersion.SPEC_2025)
+
+/** The page behind every screen, including the navigation. Content sits on it in [groupColor] containers. */
+val ColorScheme.pageColor: Color get() = surfaceContainer
+
+/** Cards, list groups and the search field, lifted off [pageColor] by tone instead of shadow. */
+val ColorScheme.groupColor: Color get() = surfaceBright
+
+/** Incoming money, the same on every screen. */
+val ColorScheme.incomeColor: Color get() = tertiary
+
+/** Digits of equal width, for right-aligned amounts that stack into a column. */
+val TextStyle.tabular: TextStyle get() = copy(fontFeatureSettings = "tnum")
+
+/** For large amounts: without kerning, which pulls the comma into a preceding 7 in the bold cut. */
+val TextStyle.unkerned: TextStyle get() = copy(fontFeatureSettings = "\"kern\" 0")
+
+private fun ColorScheme.withCalmNeutrals(calm: ColorScheme) = copy(
+    secondary = calm.secondary,
+    onSecondary = calm.onSecondary,
+    secondaryContainer = calm.secondaryContainer,
+    onSecondaryContainer = calm.onSecondaryContainer,
+    background = calm.background,
+    onBackground = calm.onBackground,
+    surface = calm.surface,
+    onSurface = calm.onSurface,
+    surfaceVariant = calm.surfaceVariant,
+    onSurfaceVariant = calm.onSurfaceVariant,
+    surfaceDim = calm.surfaceDim,
+    surfaceBright = calm.surfaceBright,
+    surfaceContainerLowest = calm.surfaceContainerLowest,
+    surfaceContainerLow = calm.surfaceContainerLow,
+    surfaceContainer = calm.surfaceContainer,
+    surfaceContainerHigh = calm.surfaceContainerHigh,
+    surfaceContainerHighest = calm.surfaceContainerHighest,
+    outline = calm.outline,
+    outlineVariant = calm.outlineVariant,
+)
 
 private fun TonalPalette.color(tone: Int) = Color(tone(tone))
 
@@ -79,11 +106,6 @@ private fun ColorScheme.withReadableDarkContainers(scheme: DynamicScheme, second
     tertiaryContainer = scheme.tertiaryPalette.color(30),
     onTertiaryContainer = scheme.tertiaryPalette.color(90),
 )
-
-private fun avatarColors(scheme: DynamicScheme, secondaryPalette: TonalPalette, dark: Boolean): List<Pair<Color, Color>> {
-    val (fill, letter) = if (dark) 30 to 90 else 80 to 20
-    return listOf(scheme.primaryPalette, secondaryPalette, scheme.tertiaryPalette).map { it.color(fill) to it.color(letter) }
-}
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun Typography.withFamily(family: FontFamily) = copy(
@@ -102,13 +124,13 @@ private fun Typography.withFamily(family: FontFamily) = copy(
     labelLarge = labelLarge.copy(fontFamily = family),
     labelMedium = labelMedium.copy(fontFamily = family),
     labelSmall = labelSmall.copy(fontFamily = family),
-    displayLargeEmphasized = displayLargeEmphasized.copy(fontFamily = family),
-    displayMediumEmphasized = displayMediumEmphasized.copy(fontFamily = family),
-    displaySmallEmphasized = displaySmallEmphasized.copy(fontFamily = family),
-    headlineLargeEmphasized = headlineLargeEmphasized.copy(fontFamily = family),
-    headlineMediumEmphasized = headlineMediumEmphasized.copy(fontFamily = family),
-    headlineSmallEmphasized = headlineSmallEmphasized.copy(fontFamily = family),
-    titleLargeEmphasized = titleLargeEmphasized.copy(fontFamily = family),
+    displayLargeEmphasized = displayLargeEmphasized.copy(fontFamily = family, fontWeight = FontWeight.Bold),
+    displayMediumEmphasized = displayMediumEmphasized.copy(fontFamily = family, fontWeight = FontWeight.Bold),
+    displaySmallEmphasized = displaySmallEmphasized.copy(fontFamily = family, fontWeight = FontWeight.Bold),
+    headlineLargeEmphasized = headlineLargeEmphasized.copy(fontFamily = family, fontWeight = FontWeight.Bold),
+    headlineMediumEmphasized = headlineMediumEmphasized.copy(fontFamily = family, fontWeight = FontWeight.Bold),
+    headlineSmallEmphasized = headlineSmallEmphasized.copy(fontFamily = family, fontWeight = FontWeight.Bold),
+    titleLargeEmphasized = titleLargeEmphasized.copy(fontFamily = family, fontWeight = FontWeight.Bold),
     titleMediumEmphasized = titleMediumEmphasized.copy(fontFamily = family),
     titleSmallEmphasized = titleSmallEmphasized.copy(fontFamily = family),
     bodyLargeEmphasized = bodyLargeEmphasized.copy(fontFamily = family),

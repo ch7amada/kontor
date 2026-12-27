@@ -93,6 +93,7 @@ fun KontorScreen(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = MaterialTheme.colorScheme.pageColor,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         topBar = {
             Box(
@@ -104,7 +105,10 @@ fun KontorScreen(
                     modifier = Modifier.widthIn(max = ContentMaxWidth),
                     windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top),
                     subtitle = subtitle?.let { { Text(it) } },
-                    colors = TopAppBarDefaults.topAppBarColors(scrolledContainerColor = MaterialTheme.colorScheme.surface),
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.pageColor,
+                        scrolledContainerColor = MaterialTheme.colorScheme.pageColor,
+                    ),
                     scrollBehavior = scrollBehavior,
                 )
             }
@@ -203,27 +207,23 @@ fun ShapeIcon(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-private val avatarPolygons: List<RoundedPolygon>
-    get() = listOf(
-        MaterialShapes.Cookie9Sided, MaterialShapes.Clover4Leaf, MaterialShapes.Sunny, MaterialShapes.Cookie6Sided,
-        MaterialShapes.Pentagon, MaterialShapes.Gem, MaterialShapes.Arch, MaterialShapes.SoftBurst,
-    )
-
-private fun stableHash(key: String): Int = key.fold(7) { acc, c -> acc * 31 + c.code } and Int.MAX_VALUE
-
 /** The first letter or digit of [name], upper-cased, for an avatar. */
 fun initialOf(name: String): String = name.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?"
 
-/** A colorful avatar for [key] (a Händler or Kategorie name). */
+/** What a [NameAvatar] names; each kind has its own shape and color. */
+enum class AvatarKind { MERCHANT, CATEGORY }
+
+/** The avatar for [name]: round for a Händler, a cookie for a Kategorie. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun NameAvatar(key: String, modifier: Modifier = Modifier, size: Dp = 40.dp) {
-    val hash = stableHash(key)
-    val palette = LocalAvatarColors.current.ifEmpty { listOf(MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer) }
-    val (container, content) = palette[hash % palette.size]
-    val polygons = avatarPolygons
-    ShapeIcon(polygons[(hash / 3) % polygons.size].toShape(), container, content, modifier, text = initialOf(key), size = size)
+fun NameAvatar(name: String, kind: AvatarKind, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val colors = MaterialTheme.colorScheme
+    when (kind) {
+        AvatarKind.MERCHANT ->
+            ShapeIcon(CircleShape, colors.secondaryContainer, colors.onSecondaryContainer, modifier, text = initialOf(name), size = size)
+        AvatarKind.CATEGORY ->
+            ShapeIcon(MaterialShapes.Cookie9Sided.toShape(), colors.primaryContainer, colors.onPrimaryContainer, modifier, text = initialOf(name), size = size)
+    }
 }
 
 /** One choice of a [ConnectedChoice]. */
@@ -251,6 +251,10 @@ fun <T> ConnectedChoice(
                     checked = checked,
                     onCheckedChange = { onSelect(choice.value) },
                     enabled = enabled,
+                    colors = ToggleButtonDefaults.toggleButtonColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
                     shapes = when {
                         choices.size == 1 -> ToggleButtonDefaults.shapes()
                         index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
@@ -281,7 +285,7 @@ internal fun textWidth(text: String, style: TextStyle): Dp {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun groupRowColors(): ListItemColors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+fun groupRowColors(): ListItemColors = ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.groupColor)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

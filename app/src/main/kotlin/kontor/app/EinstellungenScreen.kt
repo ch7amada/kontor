@@ -210,7 +210,7 @@ fun EinstellungenScreen() {
                     onClick = { categoryDialog = CategoryDialogState.Rename(category) },
                     shapes = shapes,
                     colors = groupRowColors(),
-                    leadingContent = { NameAvatar(category.name) },
+                    leadingContent = { NameAvatar(category.name, AvatarKind.CATEGORY) },
                     trailingContent = { DeleteButton("Kategorie löschen") { deletingCategory = category } },
                 ) {
                     Text(category.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -229,7 +229,7 @@ fun EinstellungenScreen() {
                     onClick = { changingMerchant = entry },
                     shapes = shapes,
                     colors = groupRowColors(),
-                    leadingContent = { NameAvatar(entry.merchant) },
+                    leadingContent = { NameAvatar(entry.merchant, AvatarKind.MERCHANT) },
                     supportingContent = { CategoryTag(categoryNames[entry.categoryId] ?: "?") },
                     trailingContent = { DeleteButton("Händler-Kategorie löschen") { removingMerchant = entry } },
                 ) {
@@ -341,7 +341,7 @@ fun EinstellungenScreen() {
     changingMerchant?.let { entry ->
         KontorDialog(
             onDismissRequest = { changingMerchant = null; merchantError = null },
-            icon = { NameAvatar(entry.merchant, size = 56.dp) },
+            icon = { NameAvatar(entry.merchant, AvatarKind.MERCHANT, size = 56.dp) },
             title = { DialogTitle("Kategorie für ${entry.merchant}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -450,7 +450,7 @@ private fun PostfachCard(
     Card(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = colors.groupColor),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
