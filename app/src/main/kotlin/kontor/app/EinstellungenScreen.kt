@@ -220,7 +220,7 @@ fun EinstellungenScreen() {
 
         item(key = "merchants-header", contentType = "header") { SectionHeader("Händler-Kategorien", merchantCategories?.size) }
         item(key = "merchants-hint", contentType = "hint") {
-            EmptyHint("Gibst du einem Umsatz eine Kategorie, bekommen bestehende Umsätze desselben Händlers ohne Kategorie und neue Umsätze sie automatisch.")
+            EmptyHint("Gibst du einem Umsatz eine Kategorie, bekommen bestehende Umsätze desselben Händlers ohne Kategorie und neue Umsätze sie automatisch. Mit „Ausnahme“ gilt sie nur für diesen einen Umsatz.")
         }
         if (merchantCategories?.isEmpty() == true) item(key = "merchants-empty", contentType = "hint") { EmptyHint("Noch keine Händler-Kategorien.") }
         item(key = "merchants", contentType = "merchants") {

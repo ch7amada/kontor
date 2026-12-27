@@ -65,6 +65,10 @@ _Avoid_: Tag, label (clashes with mailbox labels)
 **Merchant Category**:
 The **Category** the owner last gave a **Merchant**, applied automatically to that **Merchant**'s existing uncategorized **Transactions** and new **Transactions**. The owner can see, change and remove every saved one.
 
+**Category Exception**:
+A **Transaction** whose **Category** (or lack of one) the owner set for it alone: it does not change the **Merchant Category**, and the **Merchant Category** is never applied to it.
+_Avoid_: Override, one-off
+
 ## Review
 
 **Review**:
@@ -86,6 +90,7 @@ The UI is German-only. Use exactly these words for the terms above:
 | Merchant | Händler |
 | Category | Kategorie |
 | Merchant Category | Händler-Kategorie |
+| Category Exception | Ausnahme |
 | Review | Prüfen |
 | Gap | Lücke |
 | Acknowledged | Zur Kenntnis genommen |

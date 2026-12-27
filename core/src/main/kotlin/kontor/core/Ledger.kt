@@ -15,16 +15,16 @@ internal fun SqlSession.rememberMerchantCategory(merchant: String, categoryId: L
     exec("INSERT OR REPLACE INTO merchant_category (merchant, category_id) VALUES (?, ?)", merchant, categoryId)
 }
 
-/** Gives every still-uncategorized Transaction of [merchant] (exact string) [categoryId]. */
+/** Gives every still-uncategorized Transaction of [merchant] (exact string) [categoryId], except Category Exceptions. */
 internal fun SqlSession.categorizeUncategorizedMerchantTransactions(merchant: String, categoryId: Long): Int =
-    update("UPDATE transaction_ SET category_id = ? WHERE merchant = ? AND category_id IS NULL", categoryId, merchant)
+    update("UPDATE transaction_ SET category_id = ? WHERE merchant = ? AND category_id IS NULL AND category_exception = 0", categoryId, merchant)
 
-/** Gives every still-uncategorized Transaction whose Merchant has a saved Merchant Category that Category. */
+/** Gives every still-uncategorized Transaction whose Merchant has a saved Merchant Category that Category, except Category Exceptions. */
 internal fun SqlSession.applySavedMerchantCategories(): Int =
     update(
         "UPDATE transaction_ SET category_id = (" +
             "SELECT category_id FROM merchant_category WHERE merchant_category.merchant = transaction_.merchant" +
-            ") WHERE category_id IS NULL AND EXISTS (" +
+            ") WHERE category_id IS NULL AND category_exception = 0 AND EXISTS (" +
             "SELECT 1 FROM merchant_category WHERE merchant_category.merchant = transaction_.merchant" +
             ")",
     )

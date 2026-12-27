@@ -316,6 +316,53 @@ class CategoriesTest {
     }
 
     @Test
+    fun aCategoryExceptionLeavesTheMerchantCategoryAndOtherTransactionsAlone() = kontorTest {
+        val food = category("Lebensmittel")
+        val shopping = category("Shopping")
+        val first = manual("Markt Beispiel")
+        val second = manual("Markt Beispiel")
+
+        val exception = service.updateTransaction(first.id, UpdateTransactionRequest(categoryId = shopping.id, categoryException = true))
+        assertEquals(shopping.id, exception.categoryId)
+        assertEquals(true, exception.categoryException)
+        assertEquals(emptyList(), service.merchantCategories())
+        assertNull(service.transactions().single { it.id == second.id }.categoryId)
+
+        service.updateTransaction(second.id, UpdateTransactionRequest(categoryId = food.id))
+        // Later edits that leave the flag alone keep it an exception.
+        service.updateTransaction(first.id, UpdateTransactionRequest(categoryId = category("Abos").id))
+        assertEquals(listOf(MerchantCategory("Markt Beispiel", food.id)), service.merchantCategories())
+        assertEquals(food.id, manual("Markt Beispiel").categoryId)
+    }
+
+    @Test
+    fun anUncategorizedExceptionIsNeverFilledInAutomatically() = kontorTest {
+        val food = category("Lebensmittel")
+        val exception = manual("Markt Beispiel")
+        val other = manual("Markt Beispiel")
+        service.updateTransaction(exception.id, UpdateTransactionRequest(clearCategory = true, categoryException = true))
+
+        service.updateTransaction(other.id, UpdateTransactionRequest(categoryId = food.id))
+        service.changeMerchantCategory("Markt Beispiel", category("Shopping").id)
+
+        assertEquals(0, service.applyMerchantCategories())
+        assertNull(service.transactions().single { it.id == exception.id }.categoryId)
+    }
+
+    @Test
+    fun endingAnExceptionTeachesItsCategory() = kontorTest {
+        val shopping = category("Shopping")
+        val tx = manual("Markt Beispiel")
+        val other = manual("Markt Beispiel")
+        service.updateTransaction(tx.id, UpdateTransactionRequest(categoryId = shopping.id, categoryException = true))
+
+        service.updateTransaction(tx.id, UpdateTransactionRequest(categoryId = shopping.id, categoryException = false))
+
+        assertEquals(listOf(MerchantCategory("Markt Beispiel", shopping.id)), service.merchantCategories())
+        assertEquals(shopping.id, service.transactions().single { it.id == other.id }.categoryId)
+    }
+
+    @Test
     fun savingOnlyANoteDoesNotChangeTheMerchantCategory() = kontorTest {
         rule()
         pullEmail("netto-single", 1)

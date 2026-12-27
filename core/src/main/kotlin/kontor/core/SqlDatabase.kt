@@ -101,7 +101,8 @@ fun initializeSchema(db: SqlDatabase, clock: Clock = Clock.System) {
                 category_id BIGINT NULL REFERENCES category(id),
                 suggestion TEXT NULL,
                 original_amount_minor BIGINT NULL,
-                original_currency TEXT NULL
+                original_currency TEXT NULL,
+                category_exception INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent(),
         )
@@ -160,6 +161,7 @@ fun initializeSchema(db: SqlDatabase, clock: Clock = Clock.System) {
         addColumnIfMissing("transaction_", "suggestion", "TEXT NULL")
         addColumnIfMissing("transaction_", "original_amount_minor", "BIGINT NULL")
         addColumnIfMissing("transaction_", "original_currency", "TEXT NULL")
+        addColumnIfMissing("transaction_", "category_exception", "INTEGER NOT NULL DEFAULT 0")
         addColumnIfMissing("balance_snapshot", "booked_cents", "BIGINT NULL")
         addColumnIfMissing("gap", "resolved_at", "TEXT NULL")
         addColumnIfMissing("gap", "filling_transaction_id", "BIGINT NULL REFERENCES transaction_(id)")
