@@ -12,19 +12,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -36,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kontor.core.CategorySpending
@@ -63,11 +69,17 @@ import kontor.core.reviewWaitingLabel
 import kontor.core.spendingEmptyLabel
 import kotlinx.datetime.YearMonth
 
+private val SummaryOuterCorner = 28.dp
+private val SummaryInnerCorner = 4.dp
+private val SummaryTopShape = RoundedCornerShape(SummaryOuterCorner, SummaryOuterCorner, SummaryInnerCorner, SummaryInnerCorner)
+private val SummaryStartShape = RoundedCornerShape(SummaryInnerCorner, SummaryInnerCorner, SummaryInnerCorner, SummaryOuterCorner)
+private val SummaryEndShape = RoundedCornerShape(SummaryInnerCorner, SummaryInnerCorner, SummaryOuterCorner, SummaryInnerCorner)
+
 private enum class SpendingPeriodMode { MONTH, CUSTOM }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SpendingCard(
+fun SpendingSection(
     spending: Spending,
     shownPeriod: SpendingPeriod,
     onSelectMonth: (YearMonth) -> Unit,
@@ -79,97 +91,101 @@ fun SpendingCard(
         is SpendingPeriod.Month -> SpendingPeriodMode.MONTH
         is SpendingPeriod.CustomRange -> SpendingPeriodMode.CUSTOM
     }
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
-    ) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            ConnectedChoice(
-                choices = listOf(
-                    Choice(SpendingPeriodMode.MONTH, "Monat"),
-                    Choice(SpendingPeriodMode.CUSTOM, "Zeitraum", KontorIcons.CalendarMonth),
-                ),
-                selected = mode,
-                onSelect = { selected ->
-                    when (selected) {
-                        SpendingPeriodMode.MONTH -> if (mode != SpendingPeriodMode.MONTH) onSwitchToMonthly()
-                        SpendingPeriodMode.CUSTOM -> onPickCustomRange()
-                    }
-                },
-            )
-            when (shownPeriod) {
-                is SpendingPeriod.Month -> {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Monatsbilanz", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
-                            AnimatedContent(
-                                targetState = shownPeriod.month,
-                                transitionSpec = {
-                                    val sign = if (targetState > initialState) 1 else -1
-                                    (slideInHorizontally { it / 3 * sign } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 * sign } + fadeOut())
-                                },
-                                label = "month",
-                            ) { month ->
-                                Text(
-                                    germanMonthLabel(month),
-                                    style = MaterialTheme.typography.titleLargeEmphasized,
-                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                )
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ConnectedChoice(
+            choices = listOf(
+                Choice(SpendingPeriodMode.MONTH, "Monat"),
+                Choice(SpendingPeriodMode.CUSTOM, "Zeitraum", KontorIcons.CalendarMonth),
+            ),
+            selected = mode,
+            onSelect = { selected ->
+                when (selected) {
+                    SpendingPeriodMode.MONTH -> if (mode != SpendingPeriodMode.MONTH) onSwitchToMonthly()
+                    SpendingPeriodMode.CUSTOM -> onPickCustomRange()
+                }
+            },
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap)) {
+            Surface(Modifier.fillMaxWidth(), shape = SummaryTopShape, color = colors.groupColor) {
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (shownPeriod) {
+                        is SpendingPeriod.Month -> {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Monatsbilanz", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                                    AnimatedContent(
+                                        targetState = shownPeriod.month,
+                                        transitionSpec = {
+                                            val sign = if (targetState > initialState) 1 else -1
+                                            (slideInHorizontally { it / 3 * sign } + fadeIn()) togetherWith (slideOutHorizontally { -it / 3 * sign } + fadeOut())
+                                        },
+                                        label = "month",
+                                    ) { month ->
+                                        Text(
+                                            germanMonthLabel(month),
+                                            style = MaterialTheme.typography.titleLargeEmphasized,
+                                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                        )
+                                    }
+                                }
+                                FilledTonalIconButton(onClick = { onSelectMonth(previousMonth(shownPeriod.month)) }, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(KontorIcons.ChevronLeft, contentDescription = "Vormonat")
+                                }
+                                FilledTonalIconButton(
+                                    onClick = { onSelectMonth(nextMonth(shownPeriod.month)) },
+                                    enabled = canGoToNextMonth(shownPeriod.month, spending.currentMonth),
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(KontorIcons.ChevronRight, contentDescription = "Folgemonat")
+                                }
                             }
                         }
-                        FilledTonalIconButton(onClick = { onSelectMonth(previousMonth(shownPeriod.month)) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(KontorIcons.ChevronLeft, contentDescription = "Vormonat")
-                        }
-                        FilledTonalIconButton(
-                            onClick = { onSelectMonth(nextMonth(shownPeriod.month)) },
-                            enabled = canGoToNextMonth(shownPeriod.month, spending.currentMonth),
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(KontorIcons.ChevronRight, contentDescription = "Folgemonat")
+                        is SpendingPeriod.CustomRange -> {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(
+                                    Modifier.weight(1f)
+                                        .clip(MaterialTheme.shapes.medium)
+                                        .clickable(onClickLabel = "Zeitraum ändern", onClick = onPickCustomRange)
+                                        .padding(vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        "Zeitraum · ${germanDurationLabel(shownPeriod.from, shownPeriod.to)}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        germanDateRangeLabel(shownPeriod.from, shownPeriod.to),
+                                        style = MaterialTheme.typography.titleLargeEmphasized,
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                                    )
+                                }
+                                FilledTonalIconButton(onClick = onPickCustomRange, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(KontorIcons.Edit, contentDescription = "Zeitraum ändern")
+                                }
+                            }
                         }
                     }
-                }
-                is SpendingPeriod.CustomRange -> {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(
-                            Modifier.weight(1f)
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable(onClickLabel = "Zeitraum ändern", onClick = onPickCustomRange)
-                                .padding(vertical = 2.dp),
-                        ) {
-                            Text(
-                                "Zeitraum · ${germanDurationLabel(shownPeriod.from, shownPeriod.to)}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSurfaceVariant,
-                            )
-                            Text(
-                                germanDateRangeLabel(shownPeriod.from, shownPeriod.to),
-                                style = MaterialTheme.typography.titleLargeEmphasized,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            )
-                        }
-                        FilledTonalIconButton(onClick = onPickCustomRange, shapes = IconButtonDefaults.shapes()) {
-                            Icon(KontorIcons.Edit, contentDescription = "Zeitraum ändern")
-                        }
+                    AnimatedContent(targetState = spending.netCents, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "total") { total ->
+                        Text(
+                            formatSignedEuro(total),
+                            style = MaterialTheme.typography.displaySmallEmphasized.unkerned,
+                            color = if (total > 0) colors.incomeColor else colors.onSurface,
+                        )
                     }
                 }
             }
-            AnimatedContent(targetState = spending.netCents, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "total") { total ->
-                Text(
-                    formatSignedEuro(total),
-                    style = MaterialTheme.typography.displayMediumEmphasized,
-                    color = if (total > 0) colors.tertiary else colors.onSurface,
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
+            ) {
                 SummaryTile(
                     label = "Einnahmen",
                     amount = formatSignedEuro(spending.incomeCents),
                     icon = KontorIcons.TrendingUp,
-                    accent = colors.tertiary,
-                    amountColor = if (spending.incomeCents > 0) colors.tertiary else colors.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+                    accent = colors.incomeColor,
+                    amountColor = if (spending.incomeCents > 0) colors.incomeColor else colors.onSurfaceVariant,
+                    shape = SummaryStartShape,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 SummaryTile(
                     label = "Ausgaben",
@@ -177,18 +193,19 @@ fun SpendingCard(
                     icon = KontorIcons.TrendingDown,
                     accent = colors.primary,
                     amountColor = if (spending.expenseCents > 0) colors.onSurface else colors.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+                    shape = SummaryEndShape,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
-            Text("Nach Kategorie", style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.semantics { heading() })
-            if (spending.categories.isEmpty()) {
-                Text(spendingEmptyLabel(shownPeriod), color = colors.onSurfaceVariant)
-            } else {
-                val fractions = barFractions(spending.categories)
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    spending.categories.forEachIndexed { index, category ->
-                        CategoryBar(category, fractions[index], spending.incomeCents, spending.expenseCents)
-                    }
+        }
+        SectionHeader("Nach Kategorie")
+        if (spending.categories.isEmpty()) {
+            Text(spendingEmptyLabel(shownPeriod), Modifier.padding(horizontal = 4.dp), color = colors.onSurfaceVariant)
+        } else {
+            val fractions = barFractions(spending.categories)
+            SegmentedGroup(spending.categories.zip(fractions)) { (category, fraction), shapes ->
+                Surface(Modifier.fillMaxWidth(), shape = shapes.shape, color = colors.groupColor) {
+                    CategoryBar(category, fraction, spending.incomeCents, spending.expenseCents, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
                 }
             }
         }
@@ -203,38 +220,40 @@ private fun SummaryTile(
     icon: ImageVector,
     accent: Color,
     amountColor: Color,
+    shape: Shape,
     modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier.semantics(mergeDescendants = true) { },
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = shape,
+        color = MaterialTheme.colorScheme.groupColor,
     ) {
-        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
                 Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Text(amount, style = MaterialTheme.typography.titleMediumEmphasized, color = amountColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(amount, style = MaterialTheme.typography.titleMediumEmphasized, color = amountColor)
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun CategoryBar(category: CategorySpending, fraction: Float, incomeCents: Long, expenseCents: Long) {
+private fun CategoryBar(category: CategorySpending, fraction: Float, incomeCents: Long, expenseCents: Long, modifier: Modifier = Modifier) {
     val target = fraction.coerceIn(0.03f, 1f)
     val animated by animateFloatAsState(target, MaterialTheme.motionScheme.slowSpatialSpec(), label = "bar")
     val uncategorized = category.categoryId == null
     val income = category.netCents > 0
     val colors = MaterialTheme.colorScheme
+    val shareStyle = MaterialTheme.typography.labelMedium.tabular
     val fill = when {
         uncategorized -> colors.outline
-        income -> colors.tertiary
+        income -> colors.incomeColor
         else -> colors.primary
     }
     Row(
-        Modifier.semantics(mergeDescendants = true) { contentDescription = describeCategorySpending(category, incomeCents, expenseCents) },
+        modifier.semantics(mergeDescendants = true) { contentDescription = describeCategorySpending(category, incomeCents, expenseCents) },
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -245,10 +264,9 @@ private fun CategoryBar(category: CategorySpending, fraction: Float, incomeCents
                 colors.onSurfaceVariant,
                 Modifier.clearAndSetSemantics { },
                 icon = KontorIcons.Label,
-                size = 36.dp,
             )
         } else {
-            NameAvatar(category.name, Modifier.clearAndSetSemantics { }, size = 36.dp)
+            NameAvatar(category.name, AvatarKind.CATEGORY, Modifier.clearAndSetSemantics { })
         }
         Column(Modifier.weight(1f).clearAndSetSemantics { }, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -257,20 +275,25 @@ private fun CategoryBar(category: CategorySpending, fraction: Float, incomeCents
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    "${categorySharePercent(category, incomeCents, expenseCents)} %",
-                    Modifier.alignByBaseline(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant,
-                )
-                Text(
                     formatSignedEuro(category.netCents),
                     Modifier.alignByBaseline(),
-                    style = MaterialTheme.typography.titleSmallEmphasized,
-                    color = if (income) colors.tertiary else colors.onSurface,
+                    style = MaterialTheme.typography.titleSmallEmphasized.tabular,
+                    color = if (income) colors.incomeColor else colors.onSurface,
                 )
             }
-            Box(Modifier.fillMaxWidth().height(12.dp).background(colors.surfaceContainerHighest, CircleShape)) {
-                Box(Modifier.fillMaxWidth(animated).fillMaxHeight().background(fill, CircleShape))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f).height(8.dp).background(colors.surfaceContainerHighest, CircleShape)) {
+                    Box(Modifier.fillMaxWidth(animated).fillMaxHeight().background(fill, CircleShape))
+                }
+                // As wide as the widest share, so every bar has the same track length.
+                Text(
+                    "${categorySharePercent(category, incomeCents, expenseCents)} %",
+                    Modifier.width(textWidth("100 %", shareStyle)),
+                    style = shareStyle,
+                    color = colors.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -286,15 +309,15 @@ fun ReviewCountCard(count: Int, onOpen: () -> Unit) {
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(
-            containerColor = if (waiting) colors.tertiaryContainer else colors.surfaceContainerLow,
+            containerColor = if (waiting) colors.tertiaryContainer else colors.groupColor,
             contentColor = if (waiting) colors.onTertiaryContainer else colors.onSurfaceVariant,
         ),
     ) {
-        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (waiting) {
-                ShapeIcon(MaterialShapes.Sunny.toShape(), colors.tertiary, colors.onTertiary, text = count.toString(), size = 48.dp)
+                ShapeIcon(MaterialShapes.Sunny.toShape(), colors.tertiary, colors.onTertiary, text = count.toString(), size = 40.dp)
             } else {
-                ShapeIcon(MaterialShapes.Clover4Leaf.toShape(), colors.surfaceContainerHighest, colors.primary, icon = KontorIcons.Check, size = 48.dp)
+                ShapeIcon(MaterialShapes.Clover4Leaf.toShape(), colors.surfaceContainerHighest, colors.primary, icon = KontorIcons.Check, size = 40.dp)
             }
             Text(reviewWaitingLabel(count), style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.weight(1f))
             Icon(KontorIcons.ChevronRight, contentDescription = null)

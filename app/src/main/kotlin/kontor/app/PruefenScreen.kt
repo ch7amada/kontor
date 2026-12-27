@@ -140,7 +140,7 @@ private fun ReviewEmailCard(email: ReviewEmail, modifier: Modifier = Modifier, o
     Card(
         modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = colors.groupColor),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -154,7 +154,7 @@ private fun ReviewEmailCard(email: ReviewEmail, modifier: Modifier = Modifier, o
                     )
                 }
             }
-            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHighest) {
+            Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = colors.surfaceContainer) {
                 Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp).animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())) {
                     Text(
                         email.text,

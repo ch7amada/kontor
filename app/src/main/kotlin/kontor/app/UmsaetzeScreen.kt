@@ -275,7 +275,7 @@ fun UmsaetzeScreen() {
                         shapes = shapes,
                         colors = groupRowColors(),
                         verticalAlignment = Alignment.CenterVertically,
-                        leadingContent = { NameAvatar(tx.merchant) },
+                        leadingContent = { NameAvatar(tx.merchant, AvatarKind.MERCHANT) },
                         supportingContent = {
                             val categoryName = tx.categoryId?.let { categoryNames[it] }
                             val settled = categoryName != null
@@ -369,8 +369,8 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
         singleLine = true,
         shape = CircleShape,
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = MaterialTheme.colorScheme.groupColor,
+            unfocusedContainerColor = MaterialTheme.colorScheme.groupColor,
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
         ),
@@ -381,11 +381,11 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
 @Composable
 private fun DayHeader(label: String, netCents: Long) {
     Row(
-        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.pageColor).padding(start = 4.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary)
-        Text(signedEuro(netCents), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(signedEuro(netCents), style = MaterialTheme.typography.labelLarge.tabular, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -394,8 +394,8 @@ private fun DayHeader(label: String, netCents: Long) {
 internal fun AmountText(amountCents: Long, direction: Direction) {
     Text(
         signedEuro(amountCents),
-        style = MaterialTheme.typography.titleMediumEmphasized,
-        color = if (direction == Direction.IN) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        style = MaterialTheme.typography.titleMediumEmphasized.tabular,
+        color = if (direction == Direction.IN) MaterialTheme.colorScheme.incomeColor else MaterialTheme.colorScheme.onSurface,
     )
 }
 
@@ -525,7 +525,7 @@ private fun UmsatzDialog(
 
     KontorDialog(
         onDismissRequest = onDismiss,
-        icon = { NameAvatar(tx.merchant, size = 56.dp) },
+        icon = { NameAvatar(tx.merchant, AvatarKind.MERCHANT, size = 56.dp) },
         title = { DialogTitle(if (imported) tx.merchant else "Umsatz bearbeiten", maxLines = 2) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

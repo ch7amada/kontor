@@ -31,6 +31,7 @@ import androidx.compose.material3.ShortNavigationBar
 import androidx.compose.material3.ShortNavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.material3.WideNavigationRailValue
 import androidx.compose.material3.rememberWideNavigationRailState
@@ -117,10 +118,11 @@ fun Shell() {
         val railScope = rememberCoroutineScope()
         val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
         Scaffold(
+            containerColor = MaterialTheme.colorScheme.pageColor,
             contentWindowInsets = WindowInsets(0),
             bottomBar = {
                 if (!useRail) {
-                    ShortNavigationBar {
+                    ShortNavigationBar(containerColor = MaterialTheme.colorScheme.pageColor) {
                         Destination.entries.forEach { destination ->
                             ShortNavigationBarItem(
                                 selected = destination == current,
@@ -137,6 +139,7 @@ fun Shell() {
                 if (useRail) {
                     WideNavigationRail(
                         state = railState,
+                        colors = WideNavigationRailDefaults.colors(containerColor = MaterialTheme.colorScheme.pageColor),
                         header = {
                             Column(Modifier.padding(start = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 IconButton(onClick = { railScope.launch { railState.toggle() } }) {

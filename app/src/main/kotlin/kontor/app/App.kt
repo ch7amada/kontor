@@ -11,7 +11,7 @@ import kontor.android.KontorContainer
 @Composable
 fun App(container: KontorContainer) {
     KontorTheme {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.pageColor) {
             CompositionLocalProvider(LocalKontor provides container) {
                 Shell()
             }

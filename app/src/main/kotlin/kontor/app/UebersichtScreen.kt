@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -113,7 +112,7 @@ fun UebersichtScreen(onOpenPruefen: () -> Unit = {}) {
             data.spending?.let { spending ->
                 val shownPeriod = requestedMonth?.let(SpendingPeriod::Month) ?: spending.period
                 item(key = "spending") {
-                    SpendingCard(
+                    SpendingSection(
                         spending = spending,
                         shownPeriod = shownPeriod,
                         onSelectMonth = { requestedMonth = it },
@@ -187,7 +186,7 @@ private fun KontostandCard(overview: Overview) {
         shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = colors.primaryContainer, contentColor = colors.onPrimaryContainer),
     ) {
-        Box {
+        Box(Modifier.fillMaxWidth()) {
             Box(Modifier.matchParentSize().clearAndSetSemantics { }) {
                 ShapeIcon(
                     MaterialShapes.Cookie12Sided.toShape(),
@@ -206,7 +205,7 @@ private fun KontostandCard(overview: Overview) {
                 val balance = giro?.balanceCents
                 if (balance != null) {
                     AnimatedContent(targetState = balance, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "balance") {
-                        Text(formatEuro(it), style = MaterialTheme.typography.displayLargeEmphasized)
+                        Text(formatEuro(it), style = MaterialTheme.typography.displayMediumEmphasized.unkerned)
                     }
                     giro.asOf?.let { Text("Stand ${formatGermanDate(it)}", style = MaterialTheme.typography.bodyMedium) }
                 } else {
@@ -225,7 +224,7 @@ private fun LueckeCard(gap: Gap, onAcknowledge: () -> Unit, onFill: () -> Unit, 
     Card(
         modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = colors.errorContainer, contentColor = colors.onErrorContainer),
+        colors = CardDefaults.cardColors(containerColor = colors.groupColor, contentColor = colors.onSurface),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -235,26 +234,17 @@ private fun LueckeCard(gap: Gap, onAcknowledge: () -> Unit, onFill: () -> Unit, 
                         "Es fehlen ${formatEuro(abs(gap.missingCents))} an ${if (gap.missingCents < 0) "Ausgaben" else "Eingängen"}",
                         style = MaterialTheme.typography.titleLargeEmphasized,
                     )
-                    Text("${formatGermanDate(gap.fromDate)} – ${formatGermanDate(gap.toDate)}", style = MaterialTheme.typography.labelLarge)
+                    Text("${formatGermanDate(gap.fromDate)} – ${formatGermanDate(gap.toDate)}", style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 }
             }
-            Text("Zwischen diesen Tagen fehlen Umsätze in dieser Höhe.", style = MaterialTheme.typography.bodyMedium)
+            Text("Zwischen diesen Tagen fehlen Umsätze in dieser Höhe.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onFill,
-                    shapes = ButtonDefaults.shapes(),
-                    colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
-                ) {
+                Button(onClick = onFill, shapes = ButtonDefaults.shapes()) {
                     Icon(KontorIcons.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                     Text("Umsatz hinzufügen")
                 }
-                OutlinedButton(
-                    onClick = onAcknowledge,
-                    shapes = ButtonDefaults.shapes(),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onErrorContainer),
-                    border = BorderStroke(1.dp, colors.onErrorContainer),
-                ) { Text("Zur Kenntnis genommen") }
+                OutlinedButton(onClick = onAcknowledge, shapes = ButtonDefaults.shapes()) { Text("Zur Kenntnis genommen") }
             }
         }
     }
